@@ -1,0 +1,23 @@
+#!/bin/sh
+# Strict allowlisted power & maintenance actions for pitv-ctl
+set -eu
+
+ACTION="${1:-}"
+case "$ACTION" in
+    reboot)
+        exec systemctl reboot
+        ;;
+    shutdown)
+        exec systemctl poweroff
+        ;;
+    restart-brave)
+        pkill -x brave || pkill -f brave-browser || true
+        ;;
+    update)
+        apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -qq
+        ;;
+    *)
+        echo "Usage: pitv-power {reboot|shutdown|restart-brave|update}" >&2
+        exit 1
+        ;;
+esac

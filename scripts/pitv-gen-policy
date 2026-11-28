@@ -1,0 +1,73 @@
+#!/bin/sh
+# Generate /etc/brave/policies/managed/pitv-policy.json from /etc/pitv/extensions.conf
+set -eu
+
+CONF_FILE="/etc/pitv/pitv.conf"
+EXT_FILE="/etc/pitv/extensions.conf"
+POLICY_DIR="/etc/brave/policies/managed"
+POLICY_FILE="${POLICY_DIR}/pitv-policy.json"
+
+PORT="8787"
+if [ -f "$CONF_FILE" ]; then
+    # shellcheck source=/dev/null
+    . "$CONF_FILE"
+    PORT="${PITV_PORT:-8787}"
+fi
+
+HOME_URL="http://127.0.0.1:${PORT}/"
+CWS_UPDATE_URL="https://clients2.google.com/service/update2/crx"
+
+EXT_JSON=""
+if [ -f "$EXT_FILE" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        # Strip comments and whitespace
+        clean="$(printf '%s' "$line" | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        [ -z "$clean" ] && continue
+        case "$clean" in
+            *\;*) entry="$clean" ;;
+            *)    entry="${clean};${CWS_UPDATE_URL}" ;;
+        esac
+        if [ -z "$EXT_JSON" ]; then
+            EXT_JSON="    \"${entry}\""
+        else
+            EXT_JSON="${EXT_JSON},
+    \"${entry}\""
+        fi
+    done < "$EXT_FILE"
+fi
+
+mkdir -p "$POLICY_DIR"
+cat > "${POLICY_FILE}.tmp" <<EOF
+{
+  "BraveRewardsDisabled": true,
+  "BraveWalletDisabled": true,
+  "BraveNewsDisabled": true,
+  "BraveVPNDisabled": true,
+  "BraveAIChatEnabled": false,
+  "BraveP3AEnabled": false,
+  "BraveStatsPingEnabled": false,
+  "BraveWebDiscoveryEnabled": false,
+  "TorDisabled": true,
+  "MetricsReportingEnabled": false,
+  "SyncDisabled": true,
+  "DefaultCookieSetting": 4,
+  "BraveShieldsEnabledForUrls": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "PromotionalTabsEnabled": false,
+  "SuppressUnsupportedOSWarning": true,
+  "HomepageLocation": "${HOME_URL}",
+  "HomepageIsNewTabPage": false,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": [
+    "${HOME_URL}"
+  ],
+  "ExtensionInstallForcelist": [
+${EXT_JSON}
+  ]
+}
+EOF
+mv "${POLICY_FILE}.tmp" "$POLICY_FILE"
+chmod 0644 "$POLICY_FILE"
+echo "Generated $POLICY_FILE"

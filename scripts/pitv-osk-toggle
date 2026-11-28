@@ -1,0 +1,21 @@
+#!/bin/sh
+# Toggle Wayland layer-shell on-screen keyboard (wvkbd)
+set -u
+
+OSK_BIN=""
+for cand in wvkbd-mobintl wvkbd; do
+    if command -v "$cand" >/dev/null 2>&1; then
+        OSK_BIN="$cand"
+        break
+    fi
+done
+
+if [ -z "$OSK_BIN" ]; then
+    exit 0
+fi
+
+if pgrep -x "$OSK_BIN" >/dev/null 2>&1; then
+    pkill -x "$OSK_BIN" || true
+else
+    "$OSK_BIN" -L 280 --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+fi

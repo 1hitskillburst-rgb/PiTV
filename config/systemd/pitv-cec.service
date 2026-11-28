@@ -1,0 +1,12 @@
+[Unit]
+Description=PiTV HDMI-CEC TV Power Sync
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo "on 0" | cec-client -s -d 1 >/dev/null 2>&1 || true'
+ExecStop=/bin/sh -c 'echo "standby 0" | cec-client -s -d 1 >/dev/null 2>&1 || true'
+
+[Install]
+WantedBy=multi-user.target

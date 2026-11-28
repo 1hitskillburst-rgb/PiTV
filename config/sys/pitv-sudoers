@@ -1,0 +1,1 @@
+@PITV_USER@ ALL=(root) NOPASSWD: /usr/local/bin/pitv-pair, /usr/local/bin/pitv-power

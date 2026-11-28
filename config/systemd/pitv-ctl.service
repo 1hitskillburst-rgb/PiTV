@@ -1,0 +1,15 @@
+[Unit]
+Description=PiTV Local Control & Launcher HTTP Service (127.0.0.1 only)
+After=network.target pitvd.service
+
+[Service]
+Type=simple
+User=@PITV_USER@
+Environment=XDG_RUNTIME_DIR=/run/user/@PITV_UID@
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStart=/usr/local/bin/pitv-ctl
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

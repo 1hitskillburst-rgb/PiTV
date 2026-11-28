@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run Brave fullscreen TV loop and auto-restart on crash
+set -u
+
+[ -f /etc/pitv/pitv.conf ] && . /etc/pitv/pitv.conf
+
+PORT="${PITV_PORT:-8787}"
+SCALE="${PITV_SCALE_FACTOR:-1.25}"
+PROFILE_DIR="/var/lib/pitv/brave-profile"
+CACHE_DIR="${XDG_RUNTIME_DIR:-/dev/shm}/pitv-brave-cache"
+
+mkdir -p "$PROFILE_DIR" "$CACHE_DIR"
+
+TOKEN=""
+if [ -r /etc/pitv/api.token ]; then
+    TOKEN="$(tr -d ' \r\n' < /etc/pitv/api.token)"
+fi
+
+# Wait briefly for pitv-ctl on localhost before opening homepage
+i=0
+while [ "$i" -lt 20 ]; do
+    if curl -fsS "http://127.0.0.1:${PORT}/tiles.json" >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.2
+done
+
+HOME_URL="http://127.0.0.1:${PORT}/"
+if [ -n "$TOKEN" ]; then
+    HOME_URL="${HOME_URL}?token=${TOKEN}"
+fi
+
+while :; do
+    brave-browser \
+        --ozone-platform=wayland \
+        --start-fullscreen \
+        --noerrdialogs \
+        --disable-infobars \
+        --no-first-run \
+        --password-store=basic \
+        --disable-session-crashed-bubble \
+        --ignore-gpu-blocklist \
+        --enable-gpu-rasterization \
+        --enable-zero-copy \
+        --force-device-scale-factor="$SCALE" \
+        --user-data-dir="$PROFILE_DIR" \
+        --disk-cache-dir="$CACHE_DIR" \
+        "$HOME_URL" || true
+    sleep 1
+done

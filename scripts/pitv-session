@@ -1,0 +1,14 @@
+#!/bin/sh
+# Launch PiTV Wayland compositor session on tty1
+set -u
+
+UID_NUM="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NUM}"
+export XDG_SESSION_TYPE="wayland"
+export XDG_CURRENT_DESKTOP="labwc"
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+fi
+
+exec labwc -C /etc/pitv/labwc

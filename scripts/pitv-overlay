@@ -1,0 +1,38 @@
+#!/bin/sh
+# Toggle PiTV Quick Overlay or Power Menu (--app window in running Brave instance)
+set -u
+
+[ -f /etc/pitv/pitv.conf ] && . /etc/pitv/pitv.conf
+PORT="${PITV_PORT:-8787}"
+SCALE="${PITV_SCALE_FACTOR:-1.25}"
+PROFILE_DIR="/var/lib/pitv/brave-profile"
+
+ACTION="${1:-toggle}"
+
+# If an overlay window is already running, close it on toggle
+if [ "$ACTION" = "toggle" ] && pgrep -f "overlay.html" >/dev/null 2>&1; then
+    pkill -f "overlay.html" || true
+    exit 0
+fi
+
+TOKEN=""
+if [ -r /etc/pitv/api.token ]; then
+    TOKEN="$(tr -d ' \r\n' < /etc/pitv/api.token)"
+fi
+
+HASH=""
+if [ "$ACTION" = "power" ]; then
+    HASH="#power"
+fi
+
+URL="http://127.0.0.1:${PORT}/overlay.html"
+if [ -n "$TOKEN" ]; then
+    URL="${URL}?token=${TOKEN}"
+fi
+URL="${URL}${HASH}"
+
+exec brave-browser \
+    --ozone-platform=wayland \
+    --force-device-scale-factor="$SCALE" \
+    --user-data-dir="$PROFILE_DIR" \
+    --app="$URL"

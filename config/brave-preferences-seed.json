@@ -1,0 +1,19 @@
+{
+  "brave": {
+    "shields": {
+      "ads_blocked": 2,
+      "trackers_blocked": 2,
+      "cookie_blocking": 2
+    },
+    "today": {
+      "opted_in": false
+    },
+    "rewards": {
+      "enabled": false
+    }
+  },
+  "profile": {
+    "exit_type": "Normal",
+    "exited_cleanly": true
+  }
+}

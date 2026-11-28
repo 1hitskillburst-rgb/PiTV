@@ -1,0 +1,2 @@
+# Launch Brave fullscreen TV session loop under labwc
+/usr/local/bin/pitv-brave-loop >/tmp/pitv-brave.log 2>&1 &

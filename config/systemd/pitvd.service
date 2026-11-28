@@ -1,0 +1,17 @@
+[Unit]
+Description=PiTV Xbox Controller evdev-to-uinput Daemon
+After=systemd-udevd.service
+Before=graphical.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pitvd -c /etc/pitv/mapping.conf -s /run/pitv/pitvd.sock
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=1
+Nice=5
+RuntimeDirectory=pitv
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

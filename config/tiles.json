@@ -1,0 +1,10 @@
+[
+  { "name": "YouTube TV", "url": "https://www.youtube.com/tv", "color": "#dc2626", "badge": "YT" },
+  { "name": "YouTube", "url": "https://www.youtube.com", "color": "#b91c1c", "badge": "Y2" },
+  { "name": "Twitch", "url": "https://www.twitch.tv", "color": "#7c3aed", "badge": "TW" },
+  { "name": "Plex", "url": "https://app.plex.tv", "color": "#d97706", "badge": "PX" },
+  { "name": "Jellyfin", "url": "http://jellyfin.local:8096", "color": "#0284c7", "badge": "JF" },
+  { "name": "Spotify", "url": "https://open.spotify.com", "color": "#16a34a", "badge": "SP" },
+  { "name": "Netflix", "url": "https://www.netflix.com", "color": "#991b1b", "badge": "NF" },
+  { "name": "Prime Video", "url": "https://www.amazon.com/gp/video/storefront", "color": "#0369a1", "badge": "PV" }
+]

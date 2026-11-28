@@ -1,0 +1,49 @@
+#!/bin/sh
+# Pair an Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
+set -u
+
+AUTO=0
+if [ "${1:-}" = "--auto" ]; then
+    AUTO=1
+fi
+
+if ! command -v bluetoothctl >/dev/null 2>&1; then
+    echo "pitv-pair: bluetoothctl not found" >&2
+    exit 1
+fi
+
+echo "Powering on Bluetooth and scanning for Xbox controller..."
+bluetoothctl power on >/dev/null 2>&1 || true
+bluetoothctl pairable on >/dev/null 2>&1 || true
+
+# Scan up to 15 seconds for a device containing "Xbox"
+bluetoothctl --timeout 15 scan on >/tmp/pitv-bt-scan.log 2>&1 &
+SCAN_PID=$!
+
+MAC=""
+i=0
+while [ "$i" -lt 15 ]; do
+    MAC="$(bluetoothctl devices | awk '/[Xx]box/ {print $2; exit}')"
+    if [ -n "$MAC" ]; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+
+kill "$SCAN_PID" >/dev/null 2>&1 || true
+bluetoothctl scan off >/dev/null 2>&1 || true
+
+if [ -z "$MAC" ]; then
+    echo "pitv-pair: no Xbox controller found. Put controller in pairing mode and retry." >&2
+    exit 1
+fi
+
+echo "Found Xbox controller: $MAC"
+bluetoothctl pair "$MAC" || true
+bluetoothctl trust "$MAC" || true
+bluetoothctl connect "$MAC" || true
+
+if [ "$AUTO" -eq 0 ]; then
+    echo "Done. Check connected status with: bluetoothctl info $MAC"
+fi
