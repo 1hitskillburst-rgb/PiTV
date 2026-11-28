@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PiTV Launcher</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="launcher">
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">PiTV</span>
+        <span id="mode-badge" class="pill pill-accent">UI Mode</span>
+      </div>
+      <div class="status-group">
+        <span id="status-net" class="pill">Checking network...</span>
+        <span id="status-vol" class="pill">Vol --%</span>
+        <span id="status-temp" class="pill">--°C</span>
+        <button id="btn-settings-top" class="btn-icon focusable" data-nav="top" title="Settings">Settings</button>
+        <time id="clock" class="clock">--:--</time>
+      </div>
+    </header>
+
+    <main id="view-home" class="view active">
+      <section class="section-head">
+        <h1>Watch &amp; Browse</h1>
+        <p class="hint">D-Pad: Navigate &nbsp;•&nbsp; A: Open &nbsp;•&nbsp; Y: Keyboard &nbsp;•&nbsp; Guide: Quick Menu &nbsp;•&nbsp; LS+RS: Pointer/UI</p>
+      </section>
+      <div id="tiles-grid" class="tiles-grid" aria-label="Applications"></div>
+    </main>
+
+    <section id="view-settings" class="view" hidden>
+      <div class="settings-header">
+        <button id="btn-back-home" class="btn focusable" data-nav="settings-head">← Back to Home (B)</button>
+        <h1>System Settings</h1>
+      </div>
+
+      <div class="settings-layout">
+        <nav class="settings-tabs" aria-label="Settings Categories">
+          <button class="tab-btn focusable active" data-tab="wifi">Wi-Fi</button>
+          <button class="tab-btn focusable" data-tab="bluetooth">Bluetooth</button>
+          <button class="tab-btn focusable" data-tab="audio">Audio</button>
+          <button class="tab-btn focusable" data-tab="display">Display</button>
+          <button class="tab-btn focusable" data-tab="tiles">Edit Tiles</button>
+          <button class="tab-btn focusable" data-tab="system">System &amp; Power</button>
+        </nav>
+
+        <div class="settings-panel">
+          <!-- Wi-Fi -->
+          <div id="panel-wifi" class="panel active">
+            <div class="panel-bar">
+              <h2>Wi-Fi Networks</h2>
+              <button id="btn-wifi-scan" class="btn focusable">Rescan</button>
+            </div>
+            <div id="wifi-form" class="inline-form" hidden>
+              <span id="wifi-target-label"></span>
+              <input id="wifi-pass" type="password" class="input focusable" placeholder="Wi-Fi password (press Y for keyboard)">
+              <button id="btn-wifi-connect" class="btn btn-primary focusable">Connect</button>
+              <button id="btn-wifi-cancel" class="btn focusable">Cancel</button>
+            </div>
+            <div id="wifi-msg" class="msg"></div>
+            <div id="wifi-list" class="list"></div>
+          </div>
+
+          <!-- Bluetooth -->
+          <div id="panel-bluetooth" class="panel" hidden>
+            <div class="panel-bar">
+              <h2>Bluetooth &amp; Xbox Controller</h2>
+              <button id="btn-bt-xbox" class="btn btn-primary focusable">Pair Xbox Controller</button>
+              <button id="btn-bt-refresh" class="btn focusable">Refresh</button>
+            </div>
+            <p class="hint">Hold the small Pair button on top of the Xbox controller until the Xbox logo flashes fast, then select Pair Xbox Controller.</p>
+            <div id="bt-msg" class="msg"></div>
+            <div id="bt-list" class="list"></div>
+          </div>
+
+          <!-- Audio -->
+          <div id="panel-audio" class="panel" hidden>
+            <div class="panel-bar">
+              <h2>HDMI &amp; Audio Output</h2>
+              <button id="btn-audio-mute" class="btn focusable">Toggle Mute</button>
+            </div>
+            <div class="vol-row">
+              <button id="btn-vol-down" class="btn focusable">− 5%</button>
+              <span id="audio-vol-label" class="vol-readout">100%</span>
+              <button id="btn-vol-up" class="btn focusable">+ 5%</button>
+            </div>
+            <h3>Output Devices (PipeWire)</h3>
+            <div id="audio-sinks" class="list"></div>
+          </div>
+
+          <!-- Display -->
+          <div id="panel-display" class="panel" hidden>
+            <div class="panel-bar">
+              <h2>Display Resolution &amp; Refresh Rate</h2>
+              <button id="btn-display-refresh" class="btn focusable">Refresh</button>
+            </div>
+            <div id="display-output-name" class="msg"></div>
+            <div id="display-modes" class="list"></div>
+          </div>
+
+          <!-- Tiles Editor -->
+          <div id="panel-tiles" class="panel" hidden>
+            <div class="panel-bar">
+              <h2>Edit Launcher Tiles</h2>
+            </div>
+            <div class="tile-add-form">
+              <input id="tile-new-name" type="text" class="input focusable" placeholder="Name (e.g. Jellyfin)">
+              <input id="tile-new-url" type="url" class="input focusable" placeholder="https://...">
+              <input id="tile-new-badge" type="text" class="input focusable" maxlength="4" placeholder="Badge (JF)">
+              <button id="btn-tile-add" class="btn btn-primary focusable">Add Tile</button>
+            </div>
+            <div id="tiles-edit-msg" class="msg"></div>
+            <div id="tiles-edit-list" class="list"></div>
+          </div>
+
+          <!-- System & Power -->
+          <div id="panel-system" class="panel" hidden>
+            <h2>System &amp; Browser Tools</h2>
+            <div class="action-grid">
+              <button class="btn focusable" data-nav-url="brave://extensions">Manage Extensions</button>
+              <button class="btn focusable" data-nav-url="brave://policy">Inspect Brave Policies</button>
+              <button class="btn focusable" data-nav-url="brave://settings/shields">Brave Shields Settings</button>
+              <button id="btn-restart-brave" class="btn focusable">Restart Brave</button>
+              <button id="btn-sys-update" class="btn focusable">Update PiTV</button>
+              <button id="btn-sys-reboot" class="btn btn-warn focusable">Reboot Pi</button>
+              <button id="btn-sys-shutdown" class="btn btn-danger focusable">Power Off</button>
+            </div>
+            <div id="sys-msg" class="msg"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

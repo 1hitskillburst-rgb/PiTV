@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PiTV Overlay</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="overlay" class="overlay-body">
+  <main class="overlay-card">
+    <header class="overlay-head">
+      <div>
+        <span class="brand-dot"></span>
+        <strong>PiTV Quick Menu</strong>
+      </div>
+      <span id="ov-status" class="pill">--°C</span>
+    </header>
+
+    <div class="ov-vol">
+      <button id="ov-vol-down" class="btn focusable">Vol −</button>
+      <span id="ov-vol-val" class="vol-readout">--%</span>
+      <button id="ov-vol-up" class="btn focusable">Vol +</button>
+      <button id="ov-vol-mute" class="btn focusable">Mute</button>
+    </div>
+
+    <div class="ov-grid">
+      <button id="ov-home" class="btn btn-primary focusable">Launcher Home</button>
+      <button id="ov-osk" class="btn focusable">On-Screen Keyboard</button>
+      <button id="ov-mode" class="btn focusable">Toggle Pointer/UI Mode</button>
+      <button id="ov-pair" class="btn focusable">Pair Xbox Controller</button>
+      <button id="ov-ext" class="btn focusable">Brave Extensions</button>
+      <button id="ov-settings" class="btn focusable">Wi-Fi / Display Settings</button>
+      <button id="ov-reboot" class="btn btn-warn focusable">Reboot</button>
+      <button id="ov-shutdown" class="btn btn-danger focusable">Power Off</button>
+    </div>
+
+    <button id="ov-close" class="btn ov-close focusable">Close Menu (B)</button>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -13,7 +13,10 @@
 #include <sys/epoll.h>
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/timerfd.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -26,6 +29,7 @@
 typedef struct {
     pitv_config_t  cfg;
     const char    *config_path;
+    const char    *sock_path;
     uinput_dev_t   uinput;
     controller_t   ctrls[PITVD_MAX_CONTROLLERS];
     pitv_mode_t    mode;
@@ -34,6 +38,7 @@ typedef struct {
     int inotify_fd;
     int timer_fd;
     int signal_fd;
+    int ctl_sock_fd;
     bool timer_armed;
 
     /* Sub-pixel and sub-notch fractional accumulators */
@@ -663,6 +668,68 @@ static void process_inotify(pitvd_state_t *st)
     }
 }
 
+static int setup_ctl_socket(const char *sock_path)
+{
+    struct sockaddr_un addr;
+    int fd;
+
+    if (!sock_path || !*sock_path) {
+        return -1;
+    }
+
+    /* Ensure parent dir (/run/pitv) exists if default */
+    (void)mkdir("/run/pitv", 0755);
+    (void)unlink(sock_path);
+
+    fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(sock_path) >= sizeof(addr.sun_path)) {
+        close(fd);
+        return -1;
+    }
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock_path);
+
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        return -1;
+    }
+    /* Allow pitv user/group (systemd RuntimeDirectoryGroup=pitv) to send mode cmds */
+    (void)chmod(sock_path, 0666);
+    return fd;
+}
+
+static void process_ctl_socket(pitvd_state_t *st)
+{
+    char buf[64];
+    for (;;) {
+        ssize_t n = recv(st->ctl_sock_fd, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) {
+            break;
+        }
+        buf[n] = '\0';
+        if (strncmp(buf, "ui", 2) == 0) {
+            if (st->mode != MODE_UI) {
+                st->mode = MODE_UI;
+                trigger_rumble_all(st);
+            }
+        } else if (strncmp(buf, "pointer", 7) == 0) {
+            if (st->mode != MODE_POINTER) {
+                st->mode = MODE_POINTER;
+                trigger_rumble_all(st);
+            }
+        } else if (strncmp(buf, "toggle", 6) == 0) {
+            toggle_mode(st, NULL);
+        } else if (strncmp(buf, "reload", 6) == 0) {
+            (void)pitv_config_load(&st->cfg, st->config_path);
+        }
+    }
+}
+
 static bool process_signal(pitvd_state_t *st)
 {
     struct signalfd_siginfo si;
@@ -707,6 +774,8 @@ int main(int argc, char **argv)
 
     memset(&st, 0, sizeof(st));
     st.config_path = PITVD_DEFAULT_CONFIG;
+    st.sock_path   = PITVD_DEFAULT_SOCK;
+    st.ctl_sock_fd = -1;
     st.mode = MODE_UI; /* Starts on PiTV Launcher */
     for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
         init_controller_slot(&st.ctrls[i]);
@@ -716,10 +785,13 @@ int main(int argc, char **argv)
         if ((strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--config") == 0) &&
             i + 1 < argc) {
             st.config_path = argv[++i];
+        } else if ((strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--sock") == 0) &&
+                   i + 1 < argc) {
+            st.sock_path = argv[++i];
         } else if (strcmp(argv[i], "--pointer") == 0) {
             st.mode = MODE_POINTER;
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: %s [-c /etc/pitv/mapping.conf] [--pointer]\n", argv[0]);
+            printf("Usage: %s [-c /etc/pitv/mapping.conf] [-s /run/pitv/pitvd.sock] [--pointer]\n", argv[0]);
             return 0;
         }
     }
@@ -778,6 +850,14 @@ int main(int argc, char **argv)
         }
     }
 
+    st.ctl_sock_fd = setup_ctl_socket(st.sock_path);
+    if (st.ctl_sock_fd >= 0) {
+        memset(&ev, 0, sizeof(ev));
+        ev.events  = EPOLLIN;
+        ev.data.fd = st.ctl_sock_fd;
+        (void)epoll_ctl(st.epoll_fd, EPOLL_CTL_ADD, st.ctl_sock_fd, &ev);
+    }
+
     scan_input_dir(&st);
     fprintf(stderr, "pitvd: ready (mode=%s)\n",
             st.mode == MODE_UI ? "UI" : "POINTER");
@@ -798,6 +878,8 @@ int main(int argc, char **argv)
                 process_tick(&st);
             } else if (fd == st.inotify_fd) {
                 process_inotify(&st);
+            } else if (st.ctl_sock_fd >= 0 && fd == st.ctl_sock_fd) {
+                process_ctl_socket(&st);
             } else {
                 for (int c = 0; c < PITVD_MAX_CONTROLLERS; c++) {
                     if (st.ctrls[c].fd == fd) {
@@ -812,6 +894,10 @@ int main(int argc, char **argv)
 
     for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
         close_controller(&st, i);
+    }
+    if (st.ctl_sock_fd >= 0) {
+        close(st.ctl_sock_fd);
+        (void)unlink(st.sock_path);
     }
     close(st.inotify_fd);
     close(st.timer_fd);

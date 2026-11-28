@@ -8,6 +8,7 @@
 #define PITVD_MAX_CONTROLLERS 4
 #define PITVD_VIRTUAL_NAME    "PiTV Virtual Input"
 #define PITVD_DEFAULT_CONFIG  "/etc/pitv/mapping.conf"
+#define PITVD_DEFAULT_SOCK    "/run/pitv/pitvd.sock"
 #define PITVD_TICK_HZ         125
 #define PITVD_TICK_NS         (1000000000L / PITVD_TICK_HZ)
 
