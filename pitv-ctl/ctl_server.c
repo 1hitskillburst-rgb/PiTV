@@ -153,8 +153,9 @@ static void discover_wayland_display(char *out, size_t cap)
     struct dirent *ent;
     while ((ent = readdir(d)) != NULL) {
         if (strncmp(ent->d_name, "wayland-", 8) == 0 &&
-            strstr(ent->d_name, ".lock") == NULL) {
-            snprintf(out, cap, "%s", ent->d_name);
+            strstr(ent->d_name, ".lock") == NULL &&
+            strlen(ent->d_name) < cap) {
+            memcpy(out, ent->d_name, strlen(ent->d_name) + 1);
             break;
         }
     }
@@ -166,7 +167,7 @@ static int run_cmd_capture_timeout(const char *const argv[], char *out,
                                    bool with_wayland)
 {
     int pfd[2];
-    char wl[64] = {0};
+    char wl[256] = {0};
 
     if (out_sz > 0) out[0] = '\0';
     if (pipe(pfd) < 0) {
@@ -260,7 +261,7 @@ static int run_cmd_capture(const char *const argv[], char *out, size_t out_sz)
 
 static void run_cmd_detached(const char *const argv[], bool with_wayland)
 {
-    char wl[64] = {0};
+    char wl[256] = {0};
     if (with_wayland) {
         discover_wayland_display(wl, sizeof(wl));
     }
