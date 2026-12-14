@@ -22,8 +22,10 @@ int uinput_create(uinput_dev_t *dev, const char *name)
         return -1;
     }
     dev->fd = -1;
+    dev->emit_hook = NULL;
+    dev->emit_ctx = NULL;
 
-    fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+    fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         return -1;
     }
@@ -94,7 +96,14 @@ void uinput_emit(uinput_dev_t *dev, uint16_t type, uint16_t code, int32_t value)
     struct input_event ev;
     ssize_t n;
 
-    if (!dev || dev->fd < 0) {
+    if (!dev) {
+        return;
+    }
+    if (dev->emit_hook) {
+        dev->emit_hook(dev->emit_ctx, type, code, value);
+        return;
+    }
+    if (dev->fd < 0) {
         return;
     }
 

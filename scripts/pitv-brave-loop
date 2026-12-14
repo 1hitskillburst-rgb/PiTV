@@ -7,7 +7,8 @@ set -u
 PORT="${PITV_PORT:-8787}"
 SCALE="${PITV_SCALE_FACTOR:-1.25}"
 PROFILE_DIR="/var/lib/pitv/brave-profile"
-CACHE_DIR="${XDG_RUNTIME_DIR:-/dev/shm}/pitv-brave-cache"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+CACHE_DIR="${RUNTIME_DIR}/pitv-brave-cache"
 
 mkdir -p "$PROFILE_DIR" "$CACHE_DIR"
 
@@ -18,17 +19,32 @@ fi
 
 # Wait briefly for pitv-ctl on localhost before opening homepage
 i=0
-while [ "$i" -lt 20 ]; do
-    if curl -fsS "http://127.0.0.1:${PORT}/tiles.json" >/dev/null 2>&1; then
+while [ "$i" -lt 25 ]; do
+    if curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
         break
     fi
     i=$((i + 1))
     sleep 0.2
 done
 
-HOME_URL="http://127.0.0.1:${PORT}/"
+# Bootstrap via mode-0600 local HTML POST form so the API token never appears
+# in /proc/<pid>/cmdline or Brave history.
+START_URL="http://127.0.0.1:${PORT}/"
 if [ -n "$TOKEN" ]; then
-    HOME_URL="${HOME_URL}?token=${TOKEN}"
+    BOOT_HTML="${RUNTIME_DIR}/pitv-boot.html"
+    umask 077
+    cat > "$BOOT_HTML" <<EOF
+<!DOCTYPE html><meta charset="utf-8"><title>PiTV</title>
+<body style="background:#0b0e14">
+<form id="f" method="POST" action="http://127.0.0.1:${PORT}/auth">
+<input type="hidden" name="token" value="${TOKEN}">
+<input type="hidden" name="next" value="/">
+</form>
+<script>document.getElementById("f").submit();</script>
+</body>
+EOF
+    chmod 0600 "$BOOT_HTML"
+    START_URL="file://${BOOT_HTML}"
 fi
 
 while :; do
@@ -46,6 +62,7 @@ while :; do
         --force-device-scale-factor="$SCALE" \
         --user-data-dir="$PROFILE_DIR" \
         --disk-cache-dir="$CACHE_DIR" \
-        "$HOME_URL" || true
+        --disk-cache-size=134217728 \
+        "$START_URL" || true
     sleep 1
 done

@@ -1,17 +1,27 @@
 [Unit]
 Description=PiTV Xbox Controller evdev-to-uinput Daemon
-After=systemd-udevd.service
+After=systemd-udevd.service systemd-udev-settle.service
 Before=graphical.target
 
 [Service]
 Type=simple
+User=pitvd
+Group=@PITV_USER@
+SupplementaryGroups=input
 ExecStart=/usr/local/bin/pitvd -c /etc/pitv/mapping.conf -s /run/pitv/pitvd.sock
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=1
-Nice=5
+Nice=-5
 RuntimeDirectory=pitv
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

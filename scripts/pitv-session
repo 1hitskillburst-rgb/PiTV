@@ -7,6 +7,11 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NUM}"
 export XDG_SESSION_TYPE="wayland"
 export XDG_CURRENT_DESKTOP="labwc"
 
+# Clean stale Wayland sockets left behind by an unclean exit if labwc is not running
+if ! pgrep -x labwc >/dev/null 2>&1; then
+    rm -f "${XDG_RUNTIME_DIR}"/wayland-[0-9]* 2>/dev/null || true
+fi
+
 if command -v systemctl >/dev/null 2>&1; then
     systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
 fi

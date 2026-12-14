@@ -1,0 +1,46 @@
+name: PiTV CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build & lint dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc make libc6-dev linux-libc-dev shellcheck python3
+
+      - name: Build & test pitvd (strict warnings)
+        run: |
+          make -C pitvd clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L"
+          ./pitvd/pitvd-test --unit
+
+      - name: Build & test pitv-ctl (strict warnings)
+        run: |
+          make -C pitv-ctl clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L"
+          ./pitv-ctl/pitv-ctl-test
+
+      - name: Lint shell scripts
+        run: |
+          for f in install.sh uninstall.sh scripts/bench.sh scripts/pitv-brave-loop scripts/pitv-gen-policy scripts/pitv-osk-toggle scripts/pitv-overlay scripts/pitv-pair scripts/pitv-power scripts/pitv-session; do
+            sh -n "$f"
+          done
+          bash -n pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh
+          shellcheck install.sh uninstall.sh scripts/* pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh
+
+      - name: Validate JSON & XML configs
+        run: |
+          python3 -c '
+          import json, xml.etree.ElementTree as ET
+          for j in ("config/tiles.json", "config/brave-preferences-seed.json"):
+              with open(j) as f: json.load(f)
+          ET.parse("config/labwc/rc.xml")
+          print("JSON & XML OK")
+          '

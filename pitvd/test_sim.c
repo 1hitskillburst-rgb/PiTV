@@ -5,14 +5,60 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/uinput.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+typedef struct {
+    uint16_t type;
+    uint16_t code;
+    int32_t  value;
+} cap_ev_t;
+
+typedef struct {
+    cap_ev_t items[256];
+    size_t   count;
+} cap_log_t;
+
+static void cap_hook(void *ctx, uint16_t type, uint16_t code, int32_t value)
+{
+    cap_log_t *log = (cap_log_t *)ctx;
+    if (log->count < sizeof(log->items) / sizeof(log->items[0])) {
+        log->items[log->count++] = (cap_ev_t){ type, code, value };
+    }
+}
+
+static bool has_ev(const cap_log_t *log, uint16_t type, uint16_t code, int32_t value)
+{
+    for (size_t i = 0; i < log->count; i++) {
+        if (log->items[i].type == type &&
+            log->items[i].code == code &&
+            log->items[i].value == value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int count_ev(const cap_log_t *log, uint16_t type, uint16_t code, int32_t value)
+{
+    int n = 0;
+    for (size_t i = 0; i < log->count; i++) {
+        if (log->items[i].type == type &&
+            log->items[i].code == code &&
+            log->items[i].value == value) {
+            n++;
+        }
+    }
+    return n;
+}
 
 static void test_config_and_math(void)
 {
@@ -22,6 +68,7 @@ static void test_config_and_math(void)
     assert(cfg.deadzone == 4500);
     assert(cfg.guide_hold_ms == 3000);
     assert(cfg.dpad_mode == DPAD_ARROWS);
+    assert(cfg.grab == true);
 
     assert(pitv_config_parse_line(&cfg, "# comment line") == 0);
     assert(pitv_config_parse_line(&cfg, "deadzone = 6000") == 0);
@@ -30,25 +77,128 @@ static void test_config_and_math(void)
     assert(cfg.dpad_mode == DPAD_TAB);
     assert(pitv_config_parse_line(&cfg, "rumble = false") == 0);
     assert(cfg.rumble == false);
+    assert(pitv_config_parse_line(&cfg, "grab = 0") == 0);
+    assert(cfg.grab == false);
     assert(pitv_config_parse_line(&cfg, "key_x = BTN_MIDDLE") == 0);
     assert(cfg.key_x == BTN_MIDDLE);
 
-    /* Deadzone suppresses small stick drift */
-    assert(pitv_calc_pointer_delta(3000, 4500, 14.0, 1.8, false, 0.35) == 0.0);
-    assert(pitv_calc_pointer_delta(-4500, 4500, 14.0, 1.8, false, 0.35) == 0.0);
+    /* Reject malformed numeric/boolean values rather than turning into 0 */
+    assert(pitv_config_parse_line(&cfg, "deadzone = notanumber") < 0);
+    assert(cfg.deadzone == 6000);
+    assert(pitv_config_parse_line(&cfg, "unknown_key = 123") < 0);
 
-    /* Full stick produces exact speed, precision mode scales down */
-    double full = pitv_calc_pointer_delta(32767, 4500, 14.0, 1.8, false, 0.35);
-    double prec = pitv_calc_pointer_delta(32767, 4500, 14.0, 1.8, true, 0.35);
-    assert(fabs(full - 14.0) < 0.001);
-    assert(fabs(prec - (14.0 * 0.35)) < 0.001);
+    /* Radial deadzone & INT32_MIN safety */
+    double dx = 0.0, dy = 0.0;
+    pitv_calc_pointer_vec(3000, 3000, 4500, 14.0, 1.8, false, 0.35, &dx, &dy);
+    assert(dx == 0.0 && dy == 0.0); /* hypot(3000,3000)=4242 <= 4500 */
+
+    pitv_calc_pointer_vec(4000, 4000, 4500, 14.0, 1.8, false, 0.35, &dx, &dy);
+    assert(dx > 0.0 && fabs(dx - dy) < 0.0001); /* diagonal moves cleanly inside radial dz */
+
+    pitv_calc_pointer_vec(32767, 0, 4500, 14.0, 1.8, false, 0.35, &dx, &dy);
+    assert(fabs(dx - 14.0) < 0.001 && fabs(dy) < 0.001);
+
+    pitv_calc_pointer_vec(32767, 0, 4500, 14.0, 1.8, true, 0.35, &dx, &dy);
+    assert(fabs(dx - (14.0 * 0.35)) < 0.001);
+
+    /* INT32_MIN edge case should not trigger signed overflow UB */
+    double dmin = pitv_calc_pointer_delta(INT32_MIN, 4500, 14.0, 1.8, false, 0.35);
+    assert(dmin < 0.0);
 
     /* Trigger normalization */
     assert(pitv_normalize_axis(0, 0, 1023, 0, 255) == 0);
     assert(pitv_normalize_axis(1023, 0, 1023, 0, 255) == 255);
     assert(pitv_normalize_axis(512, 0, 1023, 0, 255) >= 127);
 
-    printf("[PASS] config & stick math unit tests\n");
+    printf("[PASS] config & radial stick math unit tests\n");
+}
+
+static void init_test_state(pitvd_state_t *st, cap_log_t *log, pitv_mode_t mode)
+{
+    memset(st, 0, sizeof(*st));
+    memset(log, 0, sizeof(*log));
+    pitv_config_defaults(&st->cfg);
+    st->mode = mode;
+    st->uinput.fd = -1;
+    st->uinput.emit_hook = cap_hook;
+    st->uinput.emit_ctx = log;
+    for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
+        pitvd_init_controller_slot(&st->ctrls[i]);
+    }
+    st->ctrls[0].fd = 99;
+}
+
+static void test_state_machine(void)
+{
+    pitvd_state_t st;
+    cap_log_t log;
+
+    /* 1. LB + D-Pad Up -> release LB BEFORE D-Pad Up -> KEY_VOLUMEUP must release cleanly */
+    init_test_state(&st, &log, MODE_POINTER);
+    controller_t *c = &st.ctrls[0];
+
+    pitvd_handle_button(&st, c, BTN_TL, 1, 100);
+    pitvd_handle_abs(&st, c, ABS_HAT0Y, -1, 110);
+    assert(count_ev(&log, EV_KEY, KEY_VOLUMEUP, 1) == 1);
+    pitvd_handle_button(&st, c, BTN_TL, 0, 120); /* LB released early */
+    assert(count_ev(&log, EV_KEY, KEY_VOLUMEUP, 0) == 1);
+    pitvd_handle_abs(&st, c, ABS_HAT0Y, 0, 130);  /* D-Pad released */
+    assert(count_ev(&log, EV_KEY, KEY_UP, 0) == 0);
+    assert(count_ev(&log, EV_KEY, KEY_VOLUMEUP, 0) == 1);
+
+    /* 2. Reverse order: hold D-Pad Up -> press LB -> release D-Pad Up -> KEY_UP releases cleanly */
+    init_test_state(&st, &log, MODE_POINTER);
+    pitvd_handle_abs(&st, c, ABS_HAT0Y, -1, 100);
+    pitvd_handle_button(&st, c, BTN_TL, 1, 110);
+    pitvd_handle_abs(&st, c, ABS_HAT0Y, 0, 120);
+    assert(count_ev(&log, EV_KEY, KEY_UP, 1) == 1);
+    assert(count_ev(&log, EV_KEY, KEY_UP, 0) == 1);
+
+    /* 3. B pressed in UI mode -> toggle to POINTER -> release B -> KEY_ESC still releases */
+    init_test_state(&st, &log, MODE_UI);
+    pitvd_handle_button(&st, c, BTN_EAST, 1, 100);
+    assert(has_ev(&log, EV_KEY, KEY_ESC, 1));
+    st.mode = MODE_POINTER;
+    pitvd_handle_button(&st, c, BTN_EAST, 0, 120);
+    assert(has_ev(&log, EV_KEY, KEY_ESC, 0));
+
+    /* 4. Disconnect releases any active held keys */
+    init_test_state(&st, &log, MODE_UI);
+    pitvd_handle_button(&st, c, BTN_SOUTH, 1, 100);
+    pitvd_handle_button(&st, c, BTN_WEST, 1, 100);
+    pitvd_release_controller_keys(&st, c);
+    assert(has_ev(&log, EV_KEY, KEY_ENTER, 0));
+    assert(has_ev(&log, EV_KEY, BTN_RIGHT, 0));
+
+    /* 5. Xbox BLE hid_microsoft keycodes (KEY_HOMEPAGE & KEY_BACK) & ABS_BRAKE/ABS_GAS */
+    init_test_state(&st, &log, MODE_POINTER);
+    c->triggers_on_brake_gas = true;
+    c->rstick_on_z_rz = true;
+    c->range_rx = (axis_range_t){ 0, 65535 };
+    c->range_lt = (axis_range_t){ 0, 1023 };
+
+    pitvd_handle_button(&st, c, KEY_BACK, 1, 100);
+    assert(has_ev(&log, EV_KEY, KEY_LEFTCTRL, 1) && has_ev(&log, EV_KEY, KEY_R, 1));
+
+    pitvd_handle_button(&st, c, KEY_HOMEPAGE, 1, 200);
+    pitvd_handle_button(&st, c, KEY_HOMEPAGE, 0, 300); /* short tap -> Super+G */
+    assert(has_ev(&log, EV_KEY, KEY_LEFTMETA, 1) && has_ev(&log, EV_KEY, KEY_G, 1));
+
+    pitvd_handle_button(&st, c, KEY_HOMEPAGE, 1, 1000);
+    pitvd_step_ticks(&st, 1, 4100); /* >= 3000 ms -> Super+P */
+    assert(has_ev(&log, EV_KEY, KEY_P, 1));
+
+    pitvd_handle_abs(&st, c, ABS_BRAKE, 900, 4200);
+    assert(has_ev(&log, EV_KEY, KEY_PAGEUP, 1));
+    pitvd_handle_abs(&st, c, ABS_BRAKE, 0, 4300);
+    assert(has_ev(&log, EV_KEY, KEY_PAGEUP, 0));
+
+    /* 6. RB emits Alt+Right (Forward) */
+    init_test_state(&st, &log, MODE_POINTER);
+    pitvd_handle_button(&st, c, BTN_TR, 1, 100);
+    assert(has_ev(&log, EV_KEY, KEY_LEFTALT, 1) && has_ev(&log, EV_KEY, KEY_RIGHT, 1));
+
+    printf("[PASS] controller state-machine unit tests\n");
 }
 
 static int find_virtual_input_event(const char *target_name, char *path_out, size_t sz)
@@ -161,9 +311,12 @@ static void test_uinput_integration(void)
         return;
     }
 
+    char tmp_sock[128];
+    snprintf(tmp_sock, sizeof(tmp_sock), "/tmp/pitvd-test-%ld.sock", (long)getpid());
+
     pid_t pid = fork();
     if (pid == 0) {
-        execl("./pitvd", "./pitvd", "--pointer", NULL);
+        execl("./pitvd", "./pitvd", "--pointer", "-c", "/dev/null", "-s", tmp_sock, NULL);
         _exit(127);
     }
 
@@ -175,11 +328,9 @@ static void test_uinput_integration(void)
     int out_fd = open(out_path, O_RDONLY | O_NONBLOCK);
     assert(out_fd >= 0);
 
-    /* Inject A press in pointer mode -> expect BTN_LEFT */
     sim_emit(sim_fd, EV_KEY, BTN_SOUTH, 1);
     sim_emit(sim_fd, EV_KEY, BTN_SOUTH, 0);
 
-    /* Inject right stick deflection -> expect REL_X/Y from left stick */
     sim_emit(sim_fd, EV_ABS, ABS_X, 24000);
     nanosleep(&ts, NULL);
     sim_emit(sim_fd, EV_ABS, ABS_X, 0);
@@ -199,6 +350,7 @@ static void test_uinput_integration(void)
     close(out_fd);
     kill(pid, SIGTERM);
     waitpid(pid, NULL, 0);
+    (void)unlink(tmp_sock);
     ioctl(sim_fd, UI_DEV_DESTROY);
     close(sim_fd);
 
@@ -207,9 +359,19 @@ static void test_uinput_integration(void)
     printf("[PASS] simulated Xbox evdev -> pitvd -> uinput integration test\n");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    bool unit_only = false;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--unit") == 0) {
+            unit_only = true;
+        }
+    }
+
     test_config_and_math();
-    test_uinput_integration();
+    test_state_machine();
+    if (!unit_only) {
+        test_uinput_integration();
+    }
     return 0;
 }

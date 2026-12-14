@@ -1,0 +1,2 @@
+# Allow unprivileged pitvd daemon (input group) to create virtual input devices
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660"

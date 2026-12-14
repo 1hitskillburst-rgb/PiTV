@@ -2,6 +2,20 @@
 # Toggle Wayland layer-shell on-screen keyboard (wvkbd)
 set -u
 
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${WAYLAND_DISPLAY:-}" ] || [ ! -S "${RUNTIME_DIR}/${WAYLAND_DISPLAY:-}" ]; then
+    for sock in "${RUNTIME_DIR}"/wayland-*; do
+        case "$sock" in
+            *.lock) continue ;;
+        esac
+        if [ -S "$sock" ]; then
+            WAYLAND_DISPLAY="$(basename "$sock")"
+            export WAYLAND_DISPLAY
+            break
+        fi
+    done
+fi
+
 OSK_BIN=""
 for cand in wvkbd-mobintl wvkbd; do
     if command -v "$cand" >/dev/null 2>&1; then

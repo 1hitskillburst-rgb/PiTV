@@ -20,14 +20,18 @@ RESET_CONFIG=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --user)
+            if [ $# -lt 2 ]; then
+                echo "Error: --user requires a username argument" >&2
+                exit 1
+            fi
+            PITV_USER="$2"
             shift
-            PITV_USER="${1:-pitv}"
             ;;
-        --with-xpadneo)          PITV_XPADNEO=1 ;;
-        --no-widevine)           PITV_WIDEVINE=0 ;;
-        --with-cec)              PITV_CEC=1 ;;
+        --with-xpadneo)           PITV_XPADNEO=1 ;;
+        --no-widevine)            PITV_WIDEVINE=0 ;;
+        --with-cec)               PITV_CEC=1 ;;
         --no-unattended-upgrades) PITV_UNATTENDED_UPGRADES=0 ;;
-        --reset-config)          RESET_CONFIG=1 ;;
+        --reset-config)           RESET_CONFIG=1 ;;
         -h|--help)
             cat <<EOF
 Usage: sudo ./install.sh [options]
@@ -48,7 +52,12 @@ EOF
     shift
 done
 
-echo "==> [1/8] Preparing user '$PITV_USER'..."
+if ! printf '%s' "$PITV_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || [ "$PITV_USER" = "root" ]; then
+    echo "Error: invalid username '$PITV_USER'" >&2
+    exit 1
+fi
+
+echo "==> [1/8] Preparing user '$PITV_USER' and 'pitvd' service user..."
 if ! id "$PITV_USER" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "$PITV_USER"
 fi
@@ -57,8 +66,20 @@ for grp in video input render audio bluetooth netdev; do
         usermod -aG "$grp" "$PITV_USER"
     fi
 done
+
+if ! id pitvd >/dev/null 2>&1; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin pitvd
+fi
+if getent group input >/dev/null 2>&1; then
+    usermod -aG input pitvd
+fi
+
 PITV_UID="$(id -u "$PITV_USER")"
-PITV_HOME="$(eval echo "~$PITV_USER")"
+PITV_HOME="$(getent passwd "$PITV_USER" | cut -d: -f6)"
+if [ -z "$PITV_HOME" ] || [ ! -d "$PITV_HOME" ]; then
+    echo "Error: could not resolve home directory for '$PITV_USER'" >&2
+    exit 1
+fi
 
 echo "==> [2/8] Configuring official Brave ARM64 apt repository..."
 export DEBIAN_FRONTEND=noninteractive
@@ -74,7 +95,7 @@ echo "==> [3/8] Installing Wayland, Brave, PipeWire, BlueZ, and build packages..
 apt-get update -qq
 PKGS="labwc wvkbd wlr-randr brave-browser network-manager bluez \
 pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
-systemd-zram-generator gcc make libc6-dev linux-libc-dev"
+systemd-zram-generator gcc make libc6-dev linux-libc-dev util-linux"
 
 [ "$PITV_CEC" -eq 1 ] && PKGS="$PKGS cec-utils"
 [ "$PITV_UNATTENDED_UPGRADES" -eq 1 ] && PKGS="$PKGS unattended-upgrades"
@@ -92,18 +113,19 @@ fi
 
 if [ "$PITV_XPADNEO" -eq 1 ]; then
     echo "==> Installing optional xpadneo DKMS driver..."
-    apt-get install -y --no-install-recommends dkms raspberrypi-kernel-headers git || \
-        apt-get install -y --no-install-recommends dkms linux-headers-rpi-v8 git || true
+    apt-get install -y --no-install-recommends dkms git
+    apt-get install -y --no-install-recommends linux-headers-rpi-2712 || \
+        apt-get install -y --no-install-recommends linux-headers-rpi-v8 || \
+        apt-get install -y --no-install-recommends raspberrypi-kernel-headers || true
     if [ ! -d /opt/xpadneo ]; then
         git clone --depth 1 https://github.com/atar-axis/xpadneo.git /opt/xpadneo
     fi
     (cd /opt/xpadneo && ./install.sh) || echo "Warning: xpadneo DKMS install returned non-zero"
 fi
 
-echo "==> [4/8] Building and installing pitvd and pitv-ctl..."
-make -C "$REPO_DIR/pitvd" clean all install
-make -C "$REPO_DIR/pitvd" test || true
-make -C "$REPO_DIR/pitv-ctl" clean all install
+echo "==> [4/8] Building, testing, and installing pitvd and pitv-ctl..."
+make -C "$REPO_DIR/pitvd" clean test install
+make -C "$REPO_DIR/pitv-ctl" clean test install
 
 echo "==> [5/8] Installing launcher, scripts, and configuration files..."
 install -d -m 0755 /opt/pitv/launcher /etc/pitv /etc/pitv/labwc /var/lib/pitv/brave-profile/Default
@@ -129,9 +151,16 @@ copy_cfg() {
 copy_cfg "$REPO_DIR/config/pitv.conf"       /etc/pitv/pitv.conf       0644
 copy_cfg "$REPO_DIR/config/mapping.conf"    /etc/pitv/mapping.conf    0644
 copy_cfg "$REPO_DIR/config/extensions.conf" /etc/pitv/extensions.conf 0644
-copy_cfg "$REPO_DIR/config/tiles.json"      /etc/pitv/tiles.json      0664
-chown root:"$PITV_USER" /etc/pitv/tiles.json
-chmod 0664 /etc/pitv/tiles.json
+
+# Writable tiles live in /var/lib/pitv/tiles.json for atomic rename() by pitv-ctl
+if [ "$RESET_CONFIG" -eq 1 ] || [ ! -f /var/lib/pitv/tiles.json ]; then
+    if [ -f /etc/pitv/tiles.json ] && [ ! -L /etc/pitv/tiles.json ] && [ "$RESET_CONFIG" -eq 0 ]; then
+        install -m 0644 /etc/pitv/tiles.json /var/lib/pitv/tiles.json
+    else
+        install -m 0644 "$REPO_DIR/config/tiles.json" /var/lib/pitv/tiles.json
+    fi
+fi
+ln -sfn /var/lib/pitv/tiles.json /etc/pitv/tiles.json
 
 # Keep user & toggle flags synced in pitv.conf
 sed -i "s/^PITV_USER=.*/PITV_USER=\"${PITV_USER}\"/" /etc/pitv/pitv.conf
@@ -164,29 +193,66 @@ if [ "$PITV_WIDEVINE" -eq 1 ] && [ -d /opt/WidevineCdm ]; then
 fi
 chown -R "$PITV_USER":"$PITV_USER" /var/lib/pitv
 
-echo "==> [7/8] Applying system optimizations, Bluetooth, zram, and watchdog..."
+echo "==> [7/8] Applying system optimizations, Bluetooth, zram, udev, and watchdog..."
 install -m 0644 "$REPO_DIR/config/sys/zram-generator.conf" /etc/systemd/zram-generator.conf
-install -d -m 0755 /etc/systemd/journald.conf.d /etc/systemd/system.conf.d /etc/modprobe.d
+install -d -m 0755 /etc/systemd/journald.conf.d /etc/systemd/system.conf.d /etc/modprobe.d /etc/udev/rules.d /etc/modules-load.d
 install -m 0644 "$REPO_DIR/config/sys/journald-pitv.conf" /etc/systemd/journald.conf.d/pitv.conf
 install -m 0644 "$REPO_DIR/config/sys/watchdog-pitv.conf" /etc/systemd/system.conf.d/pitv-watchdog.conf
 install -m 0644 "$REPO_DIR/config/sys/modprobe-bluetooth.conf" /etc/modprobe.d/pitv-bluetooth.conf
+install -m 0644 "$REPO_DIR/config/sys/99-pitv-uinput.rules" /etc/udev/rules.d/99-pitv-uinput.rules
+install -m 0644 "$REPO_DIR/config/sys/modules-pitv.conf" /etc/modules-load.d/pitv.conf
+modprobe uinput >/dev/null 2>&1 || true
+udevadm control --reload-rules >/dev/null 2>&1 || true
+udevadm trigger /dev/uinput >/dev/null 2>&1 || true
 
-# Bluetooth main.conf tuning for Xbox Series X|S & One S
+# Bluetooth main.conf tuning scoped strictly to [General] for Xbox Series X|S & One S
 if [ -f /etc/bluetooth/main.conf ]; then
     cp -n /etc/bluetooth/main.conf /etc/bluetooth/main.conf.pitv.bak 2>/dev/null || true
-    for kv in "Privacy = device" "JustWorksRepairing = always" "FastConnectable = true"; do
-        key="$(printf '%s' "$kv" | cut -d' ' -f1)"
-        if grep -qE "^#?${key}[[:space:]]*=" /etc/bluetooth/main.conf; then
-            sed -i "s|^#*${key}[[:space:]]*=.*|${kv}|" /etc/bluetooth/main.conf
-        else
-            sed -i "/^\[General\]/a ${kv}" /etc/bluetooth/main.conf
-        fi
-    done
+    awk '
+    BEGIN { in_gen=0; saw_gen=0; p=0; j=0; f=0 }
+    /^[[:space:]]*\[/ {
+        if (in_gen) {
+            if (!p) print "Privacy = device"
+            if (!j) print "JustWorksRepairing = always"
+            if (!f) print "FastConnectable = true"
+        }
+        in_gen = ($0 ~ /^[[:space:]]*\[General\][[:space:]]*$/)
+        if (in_gen) saw_gen = 1
+        print; next
+    }
+    in_gen && /^[[:space:]]*#?[[:space:]]*Privacy[[:space:]]*=/ {
+        print "Privacy = device"; p=1; next
+    }
+    in_gen && /^[[:space:]]*#?[[:space:]]*JustWorksRepairing[[:space:]]*=/ {
+        print "JustWorksRepairing = always"; j=1; next
+    }
+    in_gen && /^[[:space:]]*#?[[:space:]]*FastConnectable[[:space:]]*=/ {
+        print "FastConnectable = true"; f=1; next
+    }
+    { print }
+    END {
+        if (!saw_gen) {
+            print "[General]"
+            print "Privacy = device"
+            print "JustWorksRepairing = always"
+            print "FastConnectable = true"
+        } else if (in_gen) {
+            if (!p) print "Privacy = device"
+            if (!j) print "JustWorksRepairing = always"
+            if (!f) print "FastConnectable = true"
+        }
+    }' /etc/bluetooth/main.conf > /etc/bluetooth/main.conf.tmp && \
+        mv /etc/bluetooth/main.conf.tmp /etc/bluetooth/main.conf
 fi
 
-# Sudoers & Polkit for pitv-ctl
-sed "s/@PITV_USER@/${PITV_USER}/g" "$REPO_DIR/config/sys/pitv-sudoers" > /etc/sudoers.d/pitv
-chmod 0440 /etc/sudoers.d/pitv
+# Sudoers (visudo-validated) & Polkit for pitv-ctl
+sed "s/@PITV_USER@/${PITV_USER}/g" "$REPO_DIR/config/sys/pitv-sudoers" > /etc/sudoers.d/pitv.tmp
+chmod 0440 /etc/sudoers.d/pitv.tmp
+if command -v visudo >/dev/null 2>&1; then
+    visudo -cf /etc/sudoers.d/pitv.tmp
+fi
+mv /etc/sudoers.d/pitv.tmp /etc/sudoers.d/pitv
+
 if [ -d /etc/polkit-1/rules.d ]; then
     sed "s/@PITV_USER@/${PITV_USER}/g" "$REPO_DIR/config/sys/50-pitv.rules" > /etc/polkit-1/rules.d/50-pitv.rules
     chmod 0644 /etc/polkit-1/rules.d/50-pitv.rules
@@ -198,11 +264,11 @@ if systemctl list-unit-files | grep -q '^dphys-swapfile.service'; then
 fi
 swapoff -a >/dev/null 2>&1 || true
 
-# Add noatime to root mount in /etc/fstab if missing
+# Add noatime to root mount in /etc/fstab if missing (skip comment lines)
 if [ -f /etc/fstab ]; then
     cp -n /etc/fstab /etc/fstab.pitv.bak 2>/dev/null || true
-    if ! awk '$2 == "/" && $4 ~ /noatime/ { found=1 } END { exit !found }' /etc/fstab; then
-        awk '$2 == "/" { $4 = $4 ",noatime" } { print }' /etc/fstab > /etc/fstab.tmp && mv /etc/fstab.tmp /etc/fstab
+    if ! awk '!/^[[:space:]]*#/ && $2 == "/" && $4 ~ /(^|,)noatime(,|$)/ { found=1 } END { exit !found }' /etc/fstab; then
+        awk '!/^[[:space:]]*#/ && $2 == "/" { $4 = $4 ",noatime" } { print }' /etc/fstab > /etc/fstab.tmp && mv /etc/fstab.tmp /etc/fstab
     fi
 fi
 
@@ -235,8 +301,8 @@ else
     systemctl disable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
 fi
 
-# Mask unneeded background services
-for svc in cups cups-browsed avahi-daemon triggerhappy ModemManager bluetooth-mesh; do
+# Mask unneeded background services (keep avahi-daemon for .local mDNS discovery)
+for svc in cups cups-browsed triggerhappy ModemManager bluetooth-mesh; do
     if systemctl list-unit-files | grep -q "^${svc}.service"; then
         systemctl disable --now "${svc}.service" >/dev/null 2>&1 || true
         systemctl mask "${svc}.service" >/dev/null 2>&1 || true
@@ -244,7 +310,9 @@ for svc in cups cups-browsed avahi-daemon triggerhappy ModemManager bluetooth-me
 done
 
 echo "==> [8/8] Installing systemd units and tty1 autologin..."
-install -m 0644 "$REPO_DIR/config/systemd/pitvd.service" /etc/systemd/system/pitvd.service
+sed "s/@PITV_USER@/${PITV_USER}/g" "$REPO_DIR/config/systemd/pitvd.service" > /etc/systemd/system/pitvd.service
+chmod 0644 /etc/systemd/system/pitvd.service
+
 sed -e "s/@PITV_USER@/${PITV_USER}/g" -e "s/@PITV_UID@/${PITV_UID}/g" \
     "$REPO_DIR/config/systemd/pitv-ctl.service" > /etc/systemd/system/pitv-ctl.service
 chmod 0644 /etc/systemd/system/pitv-ctl.service

@@ -23,14 +23,15 @@ typedef enum {
 } pitv_dpad_mode_t;
 
 typedef struct {
-    int    deadzone;            /* 0..32767, default 4500 */
+    int    deadzone;            /* 0..24000, default 4500 */
     double pointer_speed;       /* pixels/tick at full tilt, default 14.0 */
     double pointer_accel;       /* exponent >= 1.0, default 1.8 */
     double precision_scale;     /* multiplier while LB held, default 0.35 */
-    double scroll_speed;        /* ticks/sec scale, default 18.0 */
-    int    trigger_threshold;   /* 0..255 (or normalized), default 128 */
+    double scroll_speed;        /* scroll notches/tick at full tilt, default 0.14 */
+    int    trigger_threshold;   /* 0..255 (normalized), default 128 */
     int    guide_hold_ms;       /* hold duration for power menu, default 3000 */
     bool   rumble;              /* rumble on mode switch / power hold */
+    bool   grab;                /* EVIOCGRAB controller evdev to prevent raw event leaks */
     pitv_dpad_mode_t dpad_mode; /* default arrows or tab */
 
     /* Configurable action keycodes (Linux KEY_* or BTN_*) */
@@ -68,13 +69,24 @@ typedef struct {
     axis_range_t range_lt;
     axis_range_t range_rt;
 
+    bool     triggers_on_brake_gas; /* Xbox BLE hid_microsoft reports ABS_BRAKE/ABS_GAS */
+    bool     rstick_on_z_rz;        /* Xbox BLE hid_microsoft reports right stick on ABS_Z/ABS_RZ */
+
     bool     lb_held;
-    bool     rb_held;
     bool     ls_held;
     bool     rs_held;
     bool     lt_active;
     bool     rt_active;
     bool     mode_combo_fired;
+
+    /* Per-input active emitted virtual keycodes (prevents stuck keys) */
+    uint16_t active_a_code;
+    uint16_t active_b_code;
+    uint16_t active_x_code;
+    uint16_t active_lt_code;
+    uint16_t active_rt_code;
+    uint16_t active_dpad_x_code;
+    uint16_t active_dpad_y_code;
 
     bool     guide_held;
     bool     guide_long_fired;
@@ -84,9 +96,39 @@ typedef struct {
     int      ff_id;
 } controller_t;
 
+typedef void (*uinput_emit_hook_t)(void *ctx, uint16_t type, uint16_t code, int32_t value);
+
 typedef struct {
-    int fd;
+    int                fd;
+    uinput_emit_hook_t emit_hook;
+    void              *emit_ctx;
 } uinput_dev_t;
+
+typedef struct {
+    pitv_config_t  cfg;
+    const char    *config_path;
+    const char    *sock_path;
+    uinput_dev_t   uinput;
+    controller_t   ctrls[PITVD_MAX_CONTROLLERS];
+    pitv_mode_t    mode;
+
+    int  epoll_fd;
+    int  inotify_fd;
+    int  timer_fd;
+    int  signal_fd;
+    int  ctl_sock_fd;
+    bool timer_armed;
+
+    /* Sub-pixel and sub-notch fractional accumulators */
+    double ptr_rem_x;
+    double ptr_rem_y;
+    double scr_rem_v;
+    double scr_rem_h;
+
+    /* Track whether user recently aimed with stick vs D-pad in UI mode */
+    uint64_t last_stick_move_ms;
+    uint64_t last_dpad_ms;
+} pitvd_state_t;
 
 /* config.c */
 void pitv_config_defaults(pitv_config_t *cfg);
@@ -105,11 +147,26 @@ void uinput_tap_combo(uinput_dev_t *dev, uint16_t mod, uint16_t key);
 void uinput_move_rel(uinput_dev_t *dev, int32_t dx, int32_t dy);
 void uinput_scroll(uinput_dev_t *dev, int32_t wheel_v, int32_t wheel_h);
 
-/* stick math helpers (exposed for unit tests) */
+/* math_util.c */
 double pitv_calc_pointer_delta(int32_t raw_axis, int deadzone, double speed,
                                double accel, bool precision, double precision_scale);
 double pitv_calc_scroll_delta(int32_t raw_axis, int deadzone, double speed);
+void   pitv_calc_pointer_vec(int32_t raw_x, int32_t raw_y, int deadzone, double speed,
+                             double accel, bool precision, double precision_scale,
+                             double *dx_out, double *dy_out);
+void   pitv_calc_scroll_vec(int32_t raw_x, int32_t raw_y, int deadzone, double speed,
+                            double *sx_out, double *sy_out);
 int32_t pitv_normalize_axis(int32_t val, int32_t min_val, int32_t max_val,
                             int32_t out_min, int32_t out_max);
+
+/* pitvd_core.c (input state machine, shared between pitvd and pitvd-test) */
+void pitvd_init_controller_slot(controller_t *c);
+void pitvd_release_controller_keys(pitvd_state_t *st, controller_t *c);
+void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
+                         uint16_t code, int32_t value, uint64_t ts_ms);
+void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
+                      uint16_t code, int32_t value, uint64_t ts_ms);
+void pitvd_step_ticks(pitvd_state_t *st, uint64_t ticks, uint64_t ts_ms);
+bool pitvd_any_tick_needed(const pitvd_state_t *st);
 
 #endif /* PITVD_H */

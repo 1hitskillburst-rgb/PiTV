@@ -1,6 +1,11 @@
 polkit.addRule(function(action, subject) {
   if (subject.user === "@PITV_USER@" &&
-      (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+      (action.id === "org.freedesktop.NetworkManager.network-control" ||
+       action.id === "org.freedesktop.NetworkManager.wifi.scan" ||
+       action.id === "org.freedesktop.NetworkManager.enable-disable-network" ||
+       action.id === "org.freedesktop.NetworkManager.enable-disable-wifi" ||
+       action.id === "org.freedesktop.NetworkManager.settings.modify.system" ||
+       action.id === "org.freedesktop.NetworkManager.settings.modify.own" ||
        action.id.indexOf("org.bluez.") === 0)) {
     return polkit.Result.YES;
   }

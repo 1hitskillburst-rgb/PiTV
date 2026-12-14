@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pair an Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
+# Pair a new Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
 set -u
 
 AUTO=0
@@ -16,14 +16,27 @@ echo "Powering on Bluetooth and scanning for Xbox controller..."
 bluetoothctl power on >/dev/null 2>&1 || true
 bluetoothctl pairable on >/dev/null 2>&1 || true
 
-# Scan up to 15 seconds for a device containing "Xbox"
-bluetoothctl --timeout 15 scan on >/tmp/pitv-bt-scan.log 2>&1 &
+# Snapshot already-paired MACs so we don't mistakenly re-select an existing controller
+PAIRED_LIST="$(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}')"
+
+# Scan up to 15 seconds for an unpaired Xbox controller in pairing mode
+bluetoothctl --timeout 15 scan on >/dev/null 2>&1 &
 SCAN_PID=$!
 
 MAC=""
 i=0
 while [ "$i" -lt 15 ]; do
-    MAC="$(bluetoothctl devices | awk '/[Xx]box/ {print $2; exit}')"
+    CANDS="$(bluetoothctl devices 2>/dev/null | awk '/[Xx]box/ {print $2}')"
+    for c in $CANDS; do
+        case "$c" in
+            [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f])
+                if ! printf '%s\n' "$PAIRED_LIST" | grep -qi "^${c}$"; then
+                    MAC="$c"
+                    break
+                fi
+                ;;
+        esac
+    done
     if [ -n "$MAC" ]; then
         break
     fi
@@ -32,17 +45,18 @@ while [ "$i" -lt 15 ]; do
 done
 
 kill "$SCAN_PID" >/dev/null 2>&1 || true
+wait "$SCAN_PID" 2>/dev/null || true
 bluetoothctl scan off >/dev/null 2>&1 || true
 
 if [ -z "$MAC" ]; then
-    echo "pitv-pair: no Xbox controller found. Put controller in pairing mode and retry." >&2
+    echo "pitv-pair: no new Xbox controller found. Put controller in pairing mode and retry." >&2
     exit 1
 fi
 
 echo "Found Xbox controller: $MAC"
-bluetoothctl pair "$MAC" || true
-bluetoothctl trust "$MAC" || true
-bluetoothctl connect "$MAC" || true
+bluetoothctl pair "$MAC" || exit 1
+bluetoothctl trust "$MAC" || exit 1
+bluetoothctl connect "$MAC" || exit 1
 
 if [ "$AUTO" -eq 0 ]; then
     echo "Done. Check connected status with: bluetoothctl info $MAC"

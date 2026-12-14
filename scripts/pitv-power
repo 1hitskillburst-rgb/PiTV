@@ -14,7 +14,18 @@ case "$ACTION" in
         pkill -x brave || pkill -f brave-browser || true
         ;;
     update)
-        apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -qq
+        mkdir -p /run/lock
+        (
+            flock -n 9 || {
+                echo "pitv-power: update already running" >&2
+                exit 1
+            }
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get upgrade -y -qq \
+                -o Dpkg::Options::="--force-confdef" \
+                -o Dpkg::Options::="--force-confold"
+        ) 9>/run/lock/pitv-power-update.lock
         ;;
     *)
         echo "Usage: pitv-power {reboot|shutdown|restart-brave|update}" >&2

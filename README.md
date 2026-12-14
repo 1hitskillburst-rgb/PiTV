@@ -53,6 +53,7 @@ See [`pi-gen/README.md`](pi-gen/README.md) to bake PiTV directly into a flashabl
 | `--no-widevine` | Off | Skip installing/linking `libwidevinecdm0` |
 | `--with-cec` | Off | Enable `cec-utils` HDMI-CEC TV power sync |
 | `--no-unattended-upgrades` | Off | Disable automatic security + Brave apt updates |
+| `--reset-config` | Off | Overwrite existing `/etc/pitv/*.conf` and `tiles.json` |
 | `--user <name>` | `$SUDO_USER` / `pitv` | Target desktop/kiosk user account |
 
 ---
@@ -83,8 +84,9 @@ Once paired and trusted, pressing the Xbox button wakes the controller and auto-
 
 | Button / Input | Pointer Mode (Websites) | UI Mode (Launcher / Overlay) |
 |---|---|---|
-| **Left Stick** | Mouse cursor (deadzone + accel curve) | Mouse cursor (or focus fallback) |
+| **Left Stick** | Mouse cursor (radial deadzone + accel curve) | Mouse cursor (or focus fallback) |
 | **LB + Left Stick** | Precision slow mouse cursor | Precision slow mouse cursor |
+| **RB** | Browser Forward (`Alt+Right`) | Browser Forward (`Alt+Right`) |
 | **Right Stick** | Smooth scroll (vertical & horizontal) | Smooth scroll |
 | **D-Pad** | Arrow keys (`Up/Down/Left/Right`) | Spatial / UI navigation (`Up/Down/Left/Right`) |
 | **LB + D-Pad Up / Down** | System volume Up / Down (`wpctl`) | System volume Up / Down (`wpctl`) |
@@ -109,7 +111,7 @@ Once paired and trusted, pressing the Xbox button wakes the controller and auto-
 |---|---|
 | `/etc/pitv/pitv.conf` | Runtime toggles: user, Brave zoom scale, port, CEC, unattended-upgrades |
 | `/etc/pitv/mapping.conf` | Deadzone, sensitivity, precision scale, scroll speed, and button overrides for `pitvd` |
-| `/etc/pitv/tiles.json` | Launcher bookmark tiles (name, URL, icon/color, category) |
+| `/var/lib/pitv/tiles.json` (symlinked at `/etc/pitv/tiles.json`) | Launcher bookmark tiles (name, `http://`/`https://` URL, icon/color, badge) |
 | `/etc/pitv/extensions.conf` | List of Chrome Web Store extension IDs to force-install via Brave policy |
 | `/etc/pitv/api.token` | Auto-generated 256-bit bearer token shared between `pitv-ctl` and the local launcher |
 | `/etc/brave/policies/managed/pitv-policy.json` | Generated Brave managed policy (Shields, cookies, debloat, `ExtensionInstallForcelist`) |
@@ -128,6 +130,8 @@ Edit `/etc/pitv/tiles.json` (no rebuild or restart required—just reload the la
 ```
 
 Or add/remove tiles directly from **Settings → Edit Tiles** inside the Launcher UI.
+
+> **Password Storage Trade-off (`--password-store=basic`):** Because PiTV runs without a desktop keyring daemon (GNOME Keyring / KWallet), Brave is launched with `--password-store=basic`. Any site passwords you choose to save in Brave are stored unencrypted inside `/var/lib/pitv/brave-profile`. Avoid saving sensitive credentials or add `"PasswordManagerEnabled": false` to `/etc/brave/policies/managed/pitv-policy.json` if you prefer disabling password saving.
 
 ---
 

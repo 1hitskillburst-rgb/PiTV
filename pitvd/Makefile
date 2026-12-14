@@ -5,7 +5,7 @@ LDFLAGS ?= -lm
 PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
 
-SRCS_COMMON = config.c uinput_dev.c math_util.c
+SRCS_COMMON = config.c uinput_dev.c math_util.c pitvd_core.c
 OBJS_COMMON = $(SRCS_COMMON:.c=.o)
 
 all: pitvd pitvd-test
@@ -20,6 +20,9 @@ pitvd-test: test_sim.o $(OBJS_COMMON)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 test: all
+	./pitvd-test --unit
+
+test-sim: all
 	./pitvd-test
 
 install: pitvd
@@ -29,4 +32,4 @@ install: pitvd
 clean:
 	rm -f *.o pitvd pitvd-test
 
-.PHONY: all test install clean
+.PHONY: all test test-sim install clean

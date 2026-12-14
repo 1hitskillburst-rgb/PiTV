@@ -1,2 +1,6 @@
-# Launch Brave fullscreen TV session loop under labwc
-/usr/local/bin/pitv-brave-loop >/tmp/pitv-brave.log 2>&1 &
+# Launch Brave fullscreen TV session loop under labwc (bounded journald logging)
+if command -v systemd-cat >/dev/null 2>&1; then
+    /usr/local/bin/pitv-brave-loop 2>&1 | systemd-cat -t pitv-brave &
+else
+    /usr/local/bin/pitv-brave-loop >/dev/null 2>&1 &
+fi

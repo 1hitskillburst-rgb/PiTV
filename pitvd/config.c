@@ -3,6 +3,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,7 @@ void pitv_config_defaults(pitv_config_t *cfg)
     cfg->trigger_threshold = 128;
     cfg->guide_hold_ms     = 3000;
     cfg->rumble            = true;
+    cfg->grab              = true;
     cfg->dpad_mode         = DPAD_ARROWS;
     cfg->key_a_ui          = KEY_ENTER;
     cfg->key_b_ui          = KEY_ESC;
@@ -88,23 +90,54 @@ static char *trim_ws(char *s)
     return s;
 }
 
-static int clamp_int(int v, int lo, int hi)
+static bool parse_int_clamped(const char *val, int lo, int hi, int *out)
 {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
+    char *end = NULL;
+    long v;
+    if (!val || *val == '\0') return false;
+    errno = 0;
+    v = strtol(val, &end, 10);
+    if (errno != 0 || end == val || *end != '\0') {
+        return false;
+    }
+    if (v < lo) v = lo;
+    if (v > hi) v = hi;
+    *out = (int)v;
+    return true;
 }
 
-static double clamp_double(double v, double lo, double hi)
+static bool parse_double_clamped(const char *val, double lo, double hi, double *out)
 {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
+    char *end = NULL;
+    double v;
+    if (!val || *val == '\0') return false;
+    errno = 0;
+    v = strtod(val, &end);
+    if (errno != 0 || end == val || *end != '\0' || !isfinite(v)) {
+        return false;
+    }
+    if (v < lo) v = lo;
+    if (v > hi) v = hi;
+    *out = v;
+    return true;
+}
+
+static bool parse_bool(const char *val, bool *out)
+{
+    if (strcmp(val, "1") == 0 || strcmp(val, "true") == 0 || strcmp(val, "yes") == 0) {
+        *out = true;
+        return true;
+    }
+    if (strcmp(val, "0") == 0 || strcmp(val, "false") == 0 || strcmp(val, "no") == 0) {
+        *out = false;
+        return true;
+    }
+    return false;
 }
 
 int pitv_config_parse_line(pitv_config_t *cfg, const char *raw_line)
 {
-    char buf[256];
+    char buf[1024];
     char *eq;
     char *key;
     char *val;
@@ -134,43 +167,53 @@ int pitv_config_parse_line(pitv_config_t *cfg, const char *raw_line)
     val = trim_ws(eq + 1);
 
     if (strcmp(key, "deadzone") == 0) {
-        cfg->deadzone = clamp_int(atoi(val), 500, 24000);
+        return parse_int_clamped(val, 500, 24000, &cfg->deadzone) ? 0 : -1;
     } else if (strcmp(key, "pointer_speed") == 0) {
-        cfg->pointer_speed = clamp_double(atof(val), 1.0, 60.0);
+        return parse_double_clamped(val, 1.0, 60.0, &cfg->pointer_speed) ? 0 : -1;
     } else if (strcmp(key, "pointer_accel") == 0) {
-        cfg->pointer_accel = clamp_double(atof(val), 1.0, 4.0);
+        return parse_double_clamped(val, 1.0, 4.0, &cfg->pointer_accel) ? 0 : -1;
     } else if (strcmp(key, "precision_scale") == 0) {
-        cfg->precision_scale = clamp_double(atof(val), 0.1, 1.0);
+        return parse_double_clamped(val, 0.1, 1.0, &cfg->precision_scale) ? 0 : -1;
     } else if (strcmp(key, "scroll_speed") == 0) {
-        cfg->scroll_speed = clamp_double(atof(val), 0.02, 1.0);
+        return parse_double_clamped(val, 0.02, 1.0, &cfg->scroll_speed) ? 0 : -1;
     } else if (strcmp(key, "trigger_threshold") == 0) {
-        cfg->trigger_threshold = clamp_int(atoi(val), 16, 250);
+        return parse_int_clamped(val, 16, 250, &cfg->trigger_threshold) ? 0 : -1;
     } else if (strcmp(key, "guide_hold_ms") == 0) {
-        cfg->guide_hold_ms = clamp_int(atoi(val), 500, 10000);
+        return parse_int_clamped(val, 500, 10000, &cfg->guide_hold_ms) ? 0 : -1;
     } else if (strcmp(key, "rumble") == 0) {
-        cfg->rumble = (strcmp(val, "1") == 0 || strcmp(val, "true") == 0 ||
-                       strcmp(val, "yes") == 0);
+        return parse_bool(val, &cfg->rumble) ? 0 : -1;
+    } else if (strcmp(key, "grab") == 0) {
+        return parse_bool(val, &cfg->grab) ? 0 : -1;
     } else if (strcmp(key, "dpad_mode") == 0) {
         if (strcmp(val, "tab") == 0) {
             cfg->dpad_mode = DPAD_TAB;
-        } else {
-            cfg->dpad_mode = DPAD_ARROWS;
+            return 0;
         }
+        if (strcmp(val, "arrows") == 0) {
+            cfg->dpad_mode = DPAD_ARROWS;
+            return 0;
+        }
+        return -1;
     } else if (strcmp(key, "key_a_ui") == 0) {
         uint16_t kc = pitv_parse_keycode(val);
-        if (kc) cfg->key_a_ui = kc;
+        if (!kc) return -1;
+        cfg->key_a_ui = kc;
     } else if (strcmp(key, "key_b_ui") == 0) {
         uint16_t kc = pitv_parse_keycode(val);
-        if (kc) cfg->key_b_ui = kc;
+        if (!kc) return -1;
+        cfg->key_b_ui = kc;
     } else if (strcmp(key, "key_x") == 0) {
         uint16_t kc = pitv_parse_keycode(val);
-        if (kc) cfg->key_x = kc;
+        if (!kc) return -1;
+        cfg->key_x = kc;
     } else if (strcmp(key, "key_lt") == 0) {
         uint16_t kc = pitv_parse_keycode(val);
-        if (kc) cfg->key_lt = kc;
+        if (!kc) return -1;
+        cfg->key_lt = kc;
     } else if (strcmp(key, "key_rt") == 0) {
         uint16_t kc = pitv_parse_keycode(val);
-        if (kc) cfg->key_rt = kc;
+        if (!kc) return -1;
+        cfg->key_rt = kc;
     } else {
         return -1;
     }
@@ -181,7 +224,8 @@ int pitv_config_parse_line(pitv_config_t *cfg, const char *raw_line)
 int pitv_config_load(pitv_config_t *cfg, const char *path)
 {
     FILE *fp;
-    char line[256];
+    char line[1024];
+    unsigned int lineno = 0;
 
     pitv_config_defaults(cfg);
     if (!path) {
@@ -194,7 +238,16 @@ int pitv_config_load(pitv_config_t *cfg, const char *path)
     }
 
     while (fgets(line, sizeof(line), fp) != NULL) {
-        (void)pitv_config_parse_line(cfg, line);
+        lineno++;
+        size_t len = strlen(line);
+        if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
+            /* Drain remainder of overlong line so it doesn't split into fake directives */
+            int ch;
+            while ((ch = fgetc(fp)) != EOF && ch != '\n') {}
+        }
+        if (pitv_config_parse_line(cfg, line) < 0) {
+            fprintf(stderr, "pitvd: warning: invalid config at %s:%u\n", path, lineno);
+        }
     }
 
     fclose(fp);

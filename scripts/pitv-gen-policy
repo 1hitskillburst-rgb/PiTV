@@ -50,7 +50,7 @@ cat > "${POLICY_FILE}.tmp" <<EOF
   "TorDisabled": true,
   "MetricsReportingEnabled": false,
   "SyncDisabled": true,
-  "DefaultCookieSetting": 4,
+  "BlockThirdPartyCookies": true,
   "BraveShieldsEnabledForUrls": [
     "http://*/*",
     "https://*/*"

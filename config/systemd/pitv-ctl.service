@@ -5,11 +5,16 @@ After=network.target pitvd.service
 [Service]
 Type=simple
 User=@PITV_USER@
+EnvironmentFile=-/etc/pitv/pitv.conf
 Environment=XDG_RUNTIME_DIR=/run/user/@PITV_UID@
 Environment=WAYLAND_DISPLAY=wayland-0
 ExecStart=/usr/local/bin/pitv-ctl
 Restart=always
 RestartSec=1
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
 
 [Install]
 WantedBy=multi-user.target
