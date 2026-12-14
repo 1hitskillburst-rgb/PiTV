@@ -17,6 +17,7 @@ echo "--- Memory Footprint ---"
 free -m
 
 echo "--- PiTV Daemon Footprint ---"
+# shellcheck disable=SC2009
 ps -eo pid,comm,nice,%cpu,rss:10,vsz:10 --sort=-rss | grep -E 'PID|pitvd|pitv-ctl|labwc|wvkbd|pipewire|wireplumber|brave' || true
 
 echo "--- Temperature & CPU Sample (10s) ---"

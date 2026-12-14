@@ -7,7 +7,7 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-REPO_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+REPO_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 
 PITV_USER="${SUDO_USER:-pitv}"
 [ "$PITV_USER" = "root" ] && PITV_USER="pitv"
