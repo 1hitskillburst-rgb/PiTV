@@ -41,7 +41,11 @@ jobs:
             sh -n "$f"
           done
           bash -n pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh
-          shellcheck install.sh uninstall.sh scripts/* pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh
+          if ! out="$(shellcheck install.sh uninstall.sh scripts/* pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh 2>&1)"; then
+            echo "$out"
+            echo "::error::$(printf '%s' "$out" | tr '\n' ' ' | head -c 500)"
+            exit 1
+          fi
 
       - name: Validate JSON & XML configs
         run: |

@@ -2,7 +2,10 @@
 # Run Brave fullscreen TV loop and auto-restart on crash
 set -u
 
-[ -f /etc/pitv/pitv.conf ] && . /etc/pitv/pitv.conf
+if [ -f /etc/pitv/pitv.conf ]; then
+    # shellcheck source=/dev/null
+    . /etc/pitv/pitv.conf
+fi
 
 PORT="${PITV_PORT:-8787}"
 SCALE="${PITV_SCALE_FACTOR:-1.25}"
