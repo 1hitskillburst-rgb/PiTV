@@ -19,12 +19,20 @@ jobs:
 
       - name: Build & test pitvd (strict warnings)
         run: |
-          make -C pitvd clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L"
+          if ! out="$(make -C pitvd clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L" 2>&1)"; then
+            echo "$out"
+            echo "::error::$(printf '%s' "$out" | tr '\n' ' ' | head -c 500)"
+            exit 2
+          fi
           ./pitvd/pitvd-test --unit
 
       - name: Build & test pitv-ctl (strict warnings)
         run: |
-          make -C pitv-ctl clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L"
+          if ! out="$(make -C pitv-ctl clean all CFLAGS="-O2 -Wall -Wextra -Werror -Wpedantic -Wshadow -std=c11 -D_POSIX_C_SOURCE=200809L" 2>&1)"; then
+            echo "$out"
+            echo "::error::$(printf '%s' "$out" | tr '\n' ' ' | head -c 500)"
+            exit 2
+          fi
           ./pitv-ctl/pitv-ctl-test
 
       - name: Lint shell scripts
