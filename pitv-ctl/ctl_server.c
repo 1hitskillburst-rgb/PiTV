@@ -322,7 +322,7 @@ static bool is_virtual_iface_type(const char *t)
 static void handle_api_status(int fd)
 {
     char out[CMD_OUT_SZ];
-    char net_esc[256] = "Offline";
+    char net_esc[600] = "Offline";
     double temp_c = 0.0;
     int vol_pct = 100;
     bool muted = false;
@@ -370,7 +370,7 @@ static void handle_api_status(int fd)
                 !is_virtual_iface_type(flds[0]) &&
                 strncmp(flds[1], "connected", 9) == 0) {
                 size_t p = 0;
-                char tmp[320];
+                char tmp[520];
                 snprintf(tmp, sizeof(tmp), "%s: %s", flds[0], flds[2]);
                 json_append_escaped(net_esc, sizeof(net_esc), &p, tmp);
                 break;
@@ -379,7 +379,7 @@ static void handle_api_status(int fd)
         }
     }
 
-    char resp[1024];
+    char resp[1280];
     snprintf(resp, sizeof(resp),
              "{\"temp_c\":%.1f,\"mem_total_mb\":%ld,\"mem_avail_mb\":%ld,"
              "\"volume\":%d,\"muted\":%s,\"network\":\"%s\"}",
@@ -1044,6 +1044,7 @@ static void handle_client(int cfd, ctl_server_t *srv)
 
     size_t total = 0;
     char *hdr_end = NULL;
+    size_t hdr_bytes = 0;
     bool has_cl = false;
     size_t content_len = 0;
 
@@ -1060,6 +1061,7 @@ static void handle_client(int cfd, ctl_server_t *srv)
         if (!hdr_end) {
             hdr_end = strstr(req, "\r\n\r\n");
             if (hdr_end) {
+                hdr_bytes = (size_t)(hdr_end - req) + 4;
                 char cl_str[64];
                 if (http_get_header(req, hdr_end, "Content-Length", cl_str, sizeof(cl_str))) {
                     char *end = NULL;
@@ -1071,7 +1073,6 @@ static void handle_client(int cfd, ctl_server_t *srv)
                         close(cfd);
                         return;
                     }
-                    size_t hdr_bytes = (size_t)(hdr_end - req) + 4;
                     if (clv > (unsigned long long)(REQ_BUF_SZ - hdr_bytes - 1)) {
                         send_json(cfd, 413, "{\"ok\":false,\"error\":\"payload too large\"}");
                         free(req);
@@ -1084,7 +1085,6 @@ static void handle_client(int cfd, ctl_server_t *srv)
             }
         }
         if (hdr_end) {
-            size_t hdr_bytes = (size_t)(hdr_end - req) + 4;
             if (!has_cl || total >= hdr_bytes + content_len) {
                 break;
             }
@@ -1097,7 +1097,6 @@ static void handle_client(int cfd, ctl_server_t *srv)
         return;
     }
 
-    size_t hdr_bytes = (size_t)(hdr_end - req) + 4;
     if (has_cl && total < hdr_bytes + content_len) {
         send_json(cfd, 400, "{\"ok\":false,\"error\":\"incomplete body\"}");
         free(req);

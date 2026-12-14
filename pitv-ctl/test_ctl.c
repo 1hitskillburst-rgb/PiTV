@@ -133,7 +133,8 @@ static void test_http_integration(void)
         .web_root = ".",
         .tiles_path = tiles_path,
         .token_path = tok_path,
-        .pitvd_sock = "/tmp/nonexistent-pitvd.sock"
+        .pitvd_sock = "/tmp/nonexistent-pitvd.sock",
+        .token = {0}
     };
     assert(ctl_load_token(&cfg) == 0);
 
@@ -160,12 +161,13 @@ static void test_http_integration(void)
     assert(strstr(resp, "403 Forbidden") != NULL);
 
     /* 3. Case-insensitive AUTHORIZATION + pretty JSON on /api/mode */
+    const char *mode_body = "{\n  \"mode\":\n  \"ui\"\n}";
     snprintf(req, sizeof(req),
              "POST /api/mode HTTP/1.1\r\n"
              "Host: 127.0.0.1:%d\r\n"
              "AUTHORIZATION: Bearer secret_test_token_12345\r\n"
-             "Content-Length: 19\r\n\r\n"
-             "{\n  \"mode\":\n  \"ui\"\n}", port);
+             "Content-Length: %zu\r\n\r\n%s",
+             port, strlen(mode_body), mode_body);
     send_http_and_read(port, req, resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
 
