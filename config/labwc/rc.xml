@@ -10,9 +10,9 @@
   </placement>
 
   <windowRules>
-    <windowRule identifier="brave-browser" serverDecoration="no">
-      <action name="Maximize" />
-    </windowRule>
+    <!-- Do NOT add a Maximize action here: it conflicts with Brave's
+         fullscreen flag on labwc and leaves a window border/chrome. -->
+    <windowRule identifier="brave-browser" serverDecoration="no" />
     <windowRule title="*PiTV Overlay*" serverDecoration="no" />
   </windowRules>
 

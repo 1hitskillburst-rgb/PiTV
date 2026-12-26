@@ -35,10 +35,15 @@ write_status() {
     fi
 }
 
+AGENT_PID=""
 cleanup() {
     if [ -n "$SCAN_PID" ]; then
         kill "$SCAN_PID" >/dev/null 2>&1 || true
         wait "$SCAN_PID" 2>/dev/null || true
+    fi
+    if [ -n "$AGENT_PID" ]; then
+        kill "$AGENT_PID" >/dev/null 2>&1 || true
+        wait "$AGENT_PID" 2>/dev/null || true
     fi
     bluetoothctl scan off >/dev/null 2>&1 || true
 }
@@ -64,8 +69,6 @@ fi
 
 bluetoothctl power on >/dev/null 2>&1 || true
 bluetoothctl pairable on >/dev/null 2>&1 || true
-bluetoothctl agent NoInputNoOutput >/dev/null 2>&1 || true
-bluetoothctl default-agent >/dev/null 2>&1 || true
 
 if ! bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
     echo "pitv-pair: Bluetooth adapter failed to power on. Check 'rfkill list' and 'systemctl status bluetooth'." >&2
@@ -111,7 +114,7 @@ cleanup
 SCAN_PID=""
 
 if [ -z "$MAC" ]; then
-    OLD_XBOX="$(bluetoothctl devices Paired 2>/dev/null | awk 'tolower($0) ~ /(xbox|microsoft)/ {print $2; exit}')"
+    OLD_XBOX="$(bluetoothctl devices Paired 2>/dev/null | awk 'tolower($0) ~ /(xbox|x-box|microsoft|wireless controller|gamepad)/ {print $2; exit}')"
     if [ -n "$OLD_XBOX" ]; then
         MSG="No NEW controller found. Already paired Xbox controller found at ${OLD_XBOX} — press its Xbox button once to reconnect, or click Forget first to re-pair."
     else
@@ -123,31 +126,83 @@ if [ -z "$MAC" ]; then
 fi
 
 echo "Found controller: ${DEV_NAME:-Xbox Controller} ($MAC)"
-write_status "pairing" "Pairing with ${DEV_NAME:-Xbox Controller}..." "$MAC" "Keep controller close to the Pi 5." "$i"
+write_status "pairing" "Pairing with ${DEV_NAME:-Xbox Controller}..." "$MAC" "Keep controller close to the Pi 5 (logo should be flashing FAST)." "$i"
 
-if ! bluetoothctl pair "$MAC" >/dev/null 2>&1; then
-    sleep 1
-    if ! bluetoothctl pair "$MAC" >/dev/null 2>&1; then
-        echo "pitv-pair: pairing failed for $MAC. Remove any partial entry and retry." >&2
-        write_status "error" "Pairing failed" "$MAC" "Hold Pair button until flashing FAST and try again (updating controller firmware on Windows/Xbox fixes most BLE errors)." "$i"
+# CRITICAL: BlueZ unregisters a pairing agent the instant `bluetoothctl` exits.
+# Keep a single interactive `bluetoothctl` session open with NoInputNoOutput
+# registered throughout pair + trust + connect so BlueZ never fails with:
+#   "src/device.c:new_auth() No agent available for request type 2"
+#   "device_confirm_passkey: Operation not permitted"
+run_bt_session() {
+    target_mac="$1"
+    {
+        printf 'agent NoInputNoOutput\n'
+        printf 'default-agent\n'
+        sleep 1
+        printf 'trust %s\n' "$target_mac"
+        sleep 1
+        printf 'pair %s\n' "$target_mac"
+        sleep 8
+        printf 'connect %s\n' "$target_mac"
+        sleep 8
+        printf 'quit\n'
+    } | bluetoothctl >/dev/null 2>&1 &
+    AGENT_PID=$!
+
+    paired=0
+    connected=0
+    wait_s=0
+    while [ "$wait_s" -lt 20 ]; do
+        info="$(bluetoothctl info "$target_mac" 2>/dev/null || true)"
+        if printf '%s\n' "$info" | grep -q "Paired: yes"; then
+            if [ "$paired" -eq 0 ]; then
+                paired=1
+                write_status "connecting" "Paired — connecting controller..." "$target_mac" "Waiting for Xbox logo to turn solid white..." "$i"
+            fi
+        fi
+        if printf '%s\n' "$info" | grep -q "Connected: yes"; then
+            connected=1
+            break
+        fi
+        if ! kill -0 "$AGENT_PID" 2>/dev/null; then
+            break
+        fi
+        wait_s=$((wait_s + 1))
+        sleep 1
+    done
+
+    if [ -n "$AGENT_PID" ]; then
+        kill "$AGENT_PID" >/dev/null 2>&1 || true
+        wait "$AGENT_PID" 2>/dev/null || true
+        AGENT_PID=""
+    fi
+
+    [ "$paired" -eq 1 ] && [ "$connected" -eq 1 ]
+}
+
+if ! run_bt_session "$MAC"; then
+    info="$(bluetoothctl info "$MAC" 2>/dev/null || true)"
+    if printf '%s\n' "$info" | grep -q "Paired: yes"; then
+        write_status "connecting" "Retrying connection..." "$MAC" "Keeping pairing agent alive..." "$i"
+        bluetoothctl trust "$MAC" >/dev/null 2>&1 || true
+        if ! run_bt_session "$MAC"; then
+            MSG="Paired, but controller disconnected/failed to finish connecting. Press the Xbox button once to wake it (if it still loops, update controller firmware in Xbox Accessories on Windows/Xbox or re-run install.sh with --with-xpadneo)."
+            echo "pitv-pair: $MSG" >&2
+            write_status "error" "Paired, but connect failed" "$MAC" "$MSG" "$i"
+            exit 1
+        fi
+    else
+        # Remove partial/corrupted bond so the next attempt starts clean
+        bluetoothctl remove "$MAC" >/dev/null 2>&1 || true
+        MSG="Pairing handshake did not finish. Hold the small top Pair button until the Xbox logo flashes FAST and click Scan & Pair again."
+        echo "pitv-pair: $MSG" >&2
+        write_status "error" "Pairing failed" "$MAC" "$MSG" "$i"
         exit 1
     fi
 fi
 
-write_status "trusting" "Trusting controller for auto-reconnect..." "$MAC" "" "$i"
-if ! bluetoothctl trust "$MAC" >/dev/null 2>&1; then
-    write_status "error" "Trust failed" "$MAC" "bluetoothctl trust $MAC returned an error." "$i"
-    exit 1
-fi
-
-write_status "connecting" "Connecting controller..." "$MAC" "" "$i"
-if ! bluetoothctl connect "$MAC" >/dev/null 2>&1; then
-    sleep 1
-    if ! bluetoothctl connect "$MAC" >/dev/null 2>&1; then
-        write_status "error" "Paired, but connect failed" "$MAC" "Press the Xbox button once to wake & connect, or run 'sudo pitv-doctor'." "$i"
-        exit 1
-    fi
-fi
+# Ensure trusted for instant auto-reconnect on future boots
+bluetoothctl trust "$MAC" >/dev/null 2>&1 || true
 
 write_status "connected" "Xbox controller connected!" "$MAC" "Logo should be solid white. Use D-Pad, Left Stick (mouse), A (select), B (back), Guide (menu)." "$i"
 if [ "$AUTO" -eq 0 ]; then
