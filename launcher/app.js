@@ -20,6 +20,206 @@
     }
   }
 
+  function escSvg(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  /* Authentic Roku-TV-style inline SVG brand logos (zero external requests, instant 1080p crispness) */
+  let svgSeq = 0;
+  function buildAppTileSvg(t) {
+    const key = ((t.name || "") + " " + (t.url || "")).toLowerCase();
+    const gid = "pitvG" + (++svgSeq);
+
+    if (key.indexOf("youtube.com/tv") !== -1 || key.indexOf("youtube tv") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#ffffff"/>' +
+        '<rect x="28" y="66" width="84" height="58" rx="15" fill="#ff0000"/>' +
+        '<polygon points="62,82 62,108 86,95" fill="#ffffff"/>' +
+        '<text x="124" y="106" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="36" fill="#18181b" letter-spacing="-1.2">YouTube</text>' +
+        '<rect x="242" y="116" width="44" height="22" rx="6" fill="#ff0000"/>' +
+        '<text x="264" y="132" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="14" fill="#ffffff">TV</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("youtube") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#ff0000"/>' +
+        '<rect x="104" y="46" width="112" height="76" rx="20" fill="#ffffff"/>' +
+        '<polygon points="148,66 148,102 180,84" fill="#ff0000"/>' +
+        '<text x="160" y="158" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="30" fill="#ffffff" letter-spacing="-1">YouTube</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("netflix") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#ffffff"/>' +
+        '<text x="160" y="118" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-weight="900" font-size="54" fill="#e50914" letter-spacing="1.5">NETFLIX</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("prime") !== -1 || key.indexOf("amazon") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#0089d1"/>' +
+        '<text x="160" y="88" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="44" fill="#ffffff" letter-spacing="-1">prime</text>' +
+        '<text x="160" y="128" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="700" font-size="34" fill="#ffffff" letter-spacing="-0.5">video</text>' +
+        '<path d="M98,144 Q160,174 222,144" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>' +
+        '<path d="M210,140 L226,143 L218,157" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>';
+    }
+    if (key.indexOf("twitch") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#9146ff"/>' +
+        '<path d="M122,42 L106,58 V136 H134 V156 L154,136 H178 L214,100 V42 Z" fill="#ffffff"/>' +
+        '<path d="M128,50 H206 V96 L186,116 H158 L142,132 V116 H128 Z" fill="#9146ff"/>' +
+        '<rect x="150" y="68" width="11" height="29" fill="#ffffff"/>' +
+        '<rect x="178" y="68" width="11" height="29" fill="#ffffff"/>' +
+        '<text x="160" y="182" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="24" fill="#ffffff">twitch</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("plex") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#1c1c1e"/>' +
+        '<text x="136" y="119" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="56" fill="#ffffff" letter-spacing="-2">plex</text>' +
+        '<polygon points="204,74 226,74 252,100 226,126 204,126 230,100" fill="#e5a00d"/>' +
+        '</svg>';
+    }
+    if (key.indexOf("jellyfin") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#aa5cc3"/><stop offset="100%" stop-color="#00a4dc"/></linearGradient></defs>' +
+        '<rect width="320" height="200" fill="#0b1026"/>' +
+        '<path d="M160,36 C132,36 96,104 108,128 C119,150 201,150 212,128 C224,104 188,36 160,36 Z" fill="url(#' + gid + ')"/>' +
+        '<path d="M160,68 C144,68 128,105 135,118 C141,128 179,128 185,118 C192,105 176,68 160,68 Z" fill="#0b1026"/>' +
+        '<path d="M160,82 C151,82 142,102 146,110 C149,115 171,115 174,110 C178,102 169,82 160,82 Z" fill="url(#' + gid + ')"/>' +
+        '<text x="160" y="176" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="700" font-size="25" fill="#e2e8f0">Jellyfin</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("spotify") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#121212"/>' +
+        '<circle cx="160" cy="84" r="46" fill="#1db954"/>' +
+        '<path d="M134,70 Q162,60 188,73" fill="none" stroke="#121212" stroke-width="8" stroke-linecap="round"/>' +
+        '<path d="M138,87 Q161,79 183,90" fill="none" stroke="#121212" stroke-width="6.5" stroke-linecap="round"/>' +
+        '<path d="M142,103 Q160,97 177,106" fill="none" stroke="#121212" stroke-width="5.5" stroke-linecap="round"/>' +
+        '<text x="160" y="166" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="28" fill="#ffffff" letter-spacing="-0.5">Spotify</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("disney") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#041533"/><stop offset="100%" stop-color="#0a5b73"/></linearGradient></defs>' +
+        '<rect width="320" height="200" fill="url(#' + gid + ')"/>' +
+        '<path d="M68,94 Q158,18 238,76" fill="none" stroke="#67e8f9" stroke-width="5" stroke-linecap="round"/>' +
+        '<text x="158" y="132" text-anchor="middle" font-family="DejaVu Sans,Georgia,serif" font-weight="900" font-size="44" fill="#ffffff">Disney+</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("hulu") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#0b0e12"/>' +
+        '<text x="160" y="122" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-weight="900" font-size="68" fill="#1ce783" letter-spacing="-2">hulu</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("apple") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#000000"/>' +
+        '<text x="160" y="118" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="50" fill="#ffffff" letter-spacing="-1.5">Apple TV</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("paramount") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#0064ff"/>' +
+        '<polygon points="160,38 110,122 210,122" fill="none" stroke="#ffffff" stroke-width="5"/>' +
+        '<text x="160" y="164" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="28" fill="#ffffff">Paramount+</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("espn") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#ffffff"/>' +
+        '<text x="160" y="122" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-style="italic" font-weight="900" font-size="66" fill="#d00000" letter-spacing="-2">ESPN</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("max.com") !== -1 || key.indexOf("hbo") !== -1 || (t.name || "").toLowerCase() === "max") {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#002be7"/>' +
+        '<text x="160" y="124" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-weight="900" font-size="72" fill="#ffffff" letter-spacing="-2">max</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("crunchyroll") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#f47521"/>' +
+        '<circle cx="154" cy="92" r="40" fill="#ffffff"/>' +
+        '<circle cx="164" cy="92" r="28" fill="#f47521"/>' +
+        '<circle cx="174" cy="84" r="9" fill="#ffffff"/>' +
+        '<text x="160" y="168" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="24" fill="#ffffff">Crunchyroll</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("tubi") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#4600b4"/>' +
+        '<text x="160" y="122" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-weight="900" font-size="70" fill="#ffff13" letter-spacing="-2">tubi</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("pluto") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#111111"/>' +
+        '<text x="160" y="102" text-anchor="middle" font-family="DejaVu Sans,Arial Black,sans-serif" font-weight="900" font-size="48" fill="#fff200">pluto</text>' +
+        '<rect x="128" y="114" width="64" height="24" rx="12" fill="#fff200"/>' +
+        '<text x="160" y="132" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="16" fill="#111111">TV</text>' +
+        '</svg>';
+    }
+    if (key.indexOf("peacock") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#000000"/>' +
+        '<text x="136" y="114" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="40" fill="#ffffff" letter-spacing="-1">peacock</text>' +
+        '<circle cx="248" cy="64" r="6.5" fill="#f5c518"/>' +
+        '<circle cx="248" cy="80" r="6.5" fill="#f47521"/>' +
+        '<circle cx="248" cy="96" r="6.5" fill="#e50914"/>' +
+        '<circle cx="248" cy="112" r="6.5" fill="#9146ff"/>' +
+        '<circle cx="248" cy="128" r="6.5" fill="#0064ff"/>' +
+        '<circle cx="248" cy="144" r="6.5" fill="#1ce783"/>' +
+        '</svg>';
+    }
+
+    /* Clean branded fallback card for custom URLs */
+    const bg = t.color || "#662d91";
+    const nm = escSvg((t.name || "App").slice(0, 18));
+    const badge = escSvg((t.badge || (t.name || "TV").slice(0, 2)).toUpperCase());
+    return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="' + escSvg(bg) + '"/><stop offset="100%" stop-color="#14071d"/></linearGradient></defs>' +
+      '<rect width="320" height="200" fill="url(#' + gid + ')"/>' +
+      '<rect x="120" y="34" width="80" height="62" rx="14" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.55)" stroke-width="3"/>' +
+      '<text x="160" y="75" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="900" font-size="30" fill="#ffffff">' + badge + '</text>' +
+      '<text x="160" y="148" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="26" fill="#ffffff">' + nm + '</text>' +
+      '</svg>';
+  }
+
+  function utilityTileSvg(kind) {
+    if (kind === "controller") {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#3f1d2e"/>' +
+        '<rect x="86" y="44" width="148" height="82" rx="41" fill="none" stroke="#ffffff" stroke-width="7"/>' +
+        '<path d="M118,85 H146 M132,71 V99" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>' +
+        '<circle cx="188" cy="76" r="6" fill="#ffffff"/><circle cx="204" cy="92" r="6" fill="#ffffff"/>' +
+        '<text x="160" y="168" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="700" font-size="22" fill="#f8e8ec">Pair Controller</text>' +
+        '</svg>';
+    }
+    if (kind === "display") {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect width="320" height="200" fill="#421d24"/>' +
+        '<rect x="96" y="40" width="128" height="84" rx="10" fill="none" stroke="#ffffff" stroke-width="7"/>' +
+        '<path d="M160,124 V142 M132,142 H188" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>' +
+        '<text x="160" y="176" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="700" font-size="22" fill="#f8e8ec">Display &amp; Audio</text>' +
+        '</svg>';
+    }
+    const gid = "pitvSt" + (++svgSeq);
+    return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#4c1d95"/></linearGradient></defs>' +
+      '<rect width="320" height="200" fill="url(#' + gid + ')"/>' +
+      '<circle cx="160" cy="82" r="24" fill="none" stroke="#ffffff" stroke-width="8"/>' +
+      '<path d="M160,40 V54 M160,110 V124 M118,82 H132 M188,82 H202 M130,52 L140,62 M180,102 L190,112 M190,52 L180,62 M140,102 L130,112" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>' +
+      '<text x="160" y="168" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="24" fill="#ffffff">Settings</text>' +
+      '</svg>';
+  }
+
   async function api(path, opts) {
     const headers = Object.assign({}, (opts && opts.headers) || {});
     if (opts && opts.body && !headers["Content-Type"]) {
@@ -329,30 +529,8 @@
   let tiles = [];
   let pairPollTimer = null;
 
-  function updateSpotlight(opts) {
-    const badge = document.getElementById("spot-badge");
-    const glow = document.getElementById("spot-glow");
-    const title = document.getElementById("spot-title");
-    const sub = document.getElementById("spot-sub");
-    const cta = document.getElementById("spot-cta");
-    if (!badge || !title) return;
-
-    const color = opts.color || "#7c3aed";
-    badge.textContent = opts.badge || "TV";
-    badge.style.background = color;
-    if (glow) glow.style.background = color;
-    title.textContent = opts.title || "PiTV";
-    if (sub) sub.textContent = opts.sub || "";
-    if (cta) cta.textContent = opts.cta || "Press A to Launch";
-  }
-
-  function wireSpotlight(el, opts) {
-    el.addEventListener("focus", () => updateSpotlight(opts));
-    el.addEventListener("mouseenter", () => updateSpotlight(opts));
-  }
-
   function setActiveSidebar(id) {
-    document.querySelectorAll(".side-btn").forEach((b) => {
+    document.querySelectorAll(".side-item").forEach((b) => {
       b.classList.toggle("active", b.dataset.side === id);
     });
   }
@@ -374,28 +552,11 @@
 
     tiles.forEach((t) => {
       if (!t || !isSafeHttpUrl(t.url)) return;
-      const bg = t.color || "#7c3aed";
-      const label = t.badge || (t.name || "?").slice(0, 2).toUpperCase();
       const btn = document.createElement("button");
-      btn.className = "tile focusable";
-      btn.style.background = "linear-gradient(145deg, " + bg + " 0%, #160a33 155%)";
-
-      const badge = document.createElement("span");
-      badge.className = "tile-badge";
-      badge.textContent = label;
-
-      const title = document.createElement("div");
-      title.className = "tile-title";
-      title.textContent = t.name;
-
-      btn.append(badge, title);
-      wireSpotlight(btn, {
-        title: t.name,
-        badge: label,
-        color: bg,
-        sub: t.url,
-        cta: "Press A to Launch"
-      });
+      btn.className = "app-tile focusable";
+      btn.title = t.name + " — " + t.url;
+      btn.setAttribute("aria-label", t.name);
+      btn.innerHTML = buildAppTileSvg(t);
       btn.onclick = () => {
         setMode("pointer");
         window.location.href = t.url;
@@ -403,43 +564,35 @@
       grid.appendChild(btn);
     });
 
-    /* Built-in Settings tile */
+    /* Roku-style utility tiles on bottom row (like Game Console / Cable Box / Cameras) */
+    const ctrlTile = document.createElement("button");
+    ctrlTile.className = "app-tile focusable";
+    ctrlTile.setAttribute("aria-label", "Pair Xbox Controller");
+    ctrlTile.innerHTML = utilityTileSvg("controller");
+    ctrlTile.onclick = () => openSettingsTab("bluetooth");
+    grid.appendChild(ctrlTile);
+
+    const dispTile = document.createElement("button");
+    dispTile.className = "app-tile focusable";
+    dispTile.setAttribute("aria-label", "Display and Audio");
+    dispTile.innerHTML = utilityTileSvg("display");
+    dispTile.onclick = () => openSettingsTab("display");
+    grid.appendChild(dispTile);
+
     const setTile = document.createElement("button");
-    setTile.className = "tile focusable";
-    setTile.style.background = "linear-gradient(145deg, #4c1d95 0%, #1e1b4b 100%)";
-    const sBadge = document.createElement("span");
-    sBadge.className = "tile-badge";
-    sBadge.textContent = "SET";
-    const sTitle = document.createElement("div");
-    sTitle.className = "tile-title";
-    sTitle.textContent = "Settings";
-    setTile.append(sBadge, sTitle);
-    wireSpotlight(setTile, {
-      title: "Settings & Controller",
-      badge: "SET",
-      color: "#6d28d9",
-      sub: "Xbox pairing guide, Wi-Fi, HDMI Audio, Display, Apps & Diagnostics",
-      cta: "Press A to Open Settings"
-    });
-    setTile.onclick = () => openSettingsTab("bluetooth");
+    setTile.className = "app-tile focusable";
+    setTile.setAttribute("aria-label", "Settings");
+    setTile.innerHTML = utilityTileSvg("settings");
+    setTile.onclick = () => openSettingsTab("diagnostics");
     grid.appendChild(setTile);
 
-    const first = grid.querySelector(".tile");
+    const first = grid.querySelector(".app-tile");
     if (first && document.getElementById("view-settings").hidden) {
       first.focus();
     }
   }
 
-  /* Wire Quick Action cards to spotlight */
-  document.querySelectorAll(".pick-card").forEach((el) => {
-    wireSpotlight(el, {
-      title: el.dataset.spotTitle,
-      badge: el.dataset.spotBadge,
-      color: el.dataset.spotColor,
-      sub: el.dataset.spotSub,
-      cta: el.dataset.spotCta
-    });
-  });
+  /* Quick action cards */
   document.getElementById("qa-pair").onclick = () => openSettingsTab("bluetooth");
   document.getElementById("qa-osk").onclick = () => api("/api/osk", { method: "POST" }).catch(() => {});
   document.getElementById("qa-ext").onclick = () => {
@@ -447,16 +600,22 @@
     api("/api/open", { method: "POST", body: JSON.stringify({ url: "brave://extensions" }) }).catch(() => {});
   };
 
-  /* Sidebar icons */
-  document.querySelectorAll(".side-btn").forEach((btn) => {
+  /* Sidebar items */
+  document.querySelectorAll(".side-item").forEach((btn) => {
     btn.onclick = () => {
       const s = btn.dataset.side;
       if (s === "home") showHome();
       else if (s === "controller") openSettingsTab("bluetooth");
+      else if (s === "keyboard") api("/api/osk", { method: "POST" }).catch(() => {});
+      else if (s === "extensions") {
+        setMode("pointer");
+        api("/api/open", { method: "POST", body: JSON.stringify({ url: "brave://extensions" }) }).catch(() => {});
+      }
       else if (s === "tiles") openSettingsTab("tiles");
-      else if (s === "audio") openSettingsTab("audio");
       else if (s === "wifi") openSettingsTab("wifi");
-      else openSettingsTab("diagnostics");
+      else if (s === "audio") openSettingsTab("audio");
+      else if (s === "diagnostics") openSettingsTab("diagnostics");
+      else openSettingsTab("system");
     };
   });
 
@@ -477,15 +636,25 @@
     document.getElementById("view-home").hidden = false;
     document.getElementById("page-title").textContent = "Home";
     setActiveSidebar("home");
-    const first = document.querySelector("#tiles-grid .tile");
+    const first = document.querySelector("#tiles-grid .app-tile");
     if (first) first.focus();
   }
 
   function openSettingsTab(tab) {
     document.getElementById("view-home").hidden = true;
     document.getElementById("view-settings").hidden = false;
-    document.getElementById("page-title").textContent = tab === "bluetooth" ? "Controller" : "Settings";
-    setActiveSidebar(tab === "bluetooth" ? "controller" : (tab === "wifi" ? "wifi" : (tab === "audio" ? "audio" : (tab === "tiles" ? "tiles" : "settings"))));
+    const titleMap = {
+      bluetooth: "Pair Controller",
+      wifi: "Wi-Fi",
+      audio: "Audio",
+      display: "Display",
+      tiles: "Edit Apps",
+      diagnostics: "Diagnostics",
+      system: "Settings"
+    };
+    document.getElementById("page-title").textContent = titleMap[tab] || "Settings";
+    document.getElementById("settings-heading").textContent = titleMap[tab] || "Settings";
+    setActiveSidebar(tab === "bluetooth" ? "controller" : (tab === "display" ? "audio" : (tab === "system" ? "settings" : tab)));
 
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = (p.id !== "panel-" + tab); });
@@ -608,7 +777,7 @@
     fill.style.width = pct + "%";
     fill.style.background = st.state === "error"
       ? "#ef4444"
-      : (st.state === "connected" ? "#22c55e" : "linear-gradient(90deg, #a855f7, #ec4899, #f59e0b)");
+      : (st.state === "connected" ? "#22c55e" : "linear-gradient(90deg, #662d91, #e11d48, #f59e0b)");
     pctEl.textContent = st.state.toUpperCase();
 
     return st.state === "connected" || st.state === "error";
@@ -911,7 +1080,7 @@
       msg.textContent = "URL must start with http:// or https://";
       return;
     }
-    const next = tiles.concat([{ name, url, badge, color: "#7c3aed" }]);
+    const next = tiles.concat([{ name, url, badge, color: "#662d91" }]);
     if (await saveTiles(next)) {
       document.getElementById("tile-new-name").value = "";
       document.getElementById("tile-new-url").value = "";
