@@ -1,2 +1,6 @@
 # Allow unprivileged pitvd daemon (input group) to create virtual input devices
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
+
+# Ensure udev/libinput always tags PiTV virtual input devices cleanly
+SUBSYSTEM=="input", ATTRS{name}=="PiTV Virtual Mouse", ENV{ID_INPUT}="1", ENV{ID_INPUT_MOUSE}="1"
+SUBSYSTEM=="input", ATTRS{name}=="PiTV Virtual Keyboard", ENV{ID_INPUT}="1", ENV{ID_INPUT_KEYBOARD}="1"
