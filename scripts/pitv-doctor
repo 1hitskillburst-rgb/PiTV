@@ -26,8 +26,9 @@ find /usr/share/icons -maxdepth 2 -type d -name cursors 2>/dev/null | head -n 10
 
 echo ""
 echo "--- Bluetooth & rfkill ---"
-if command -v rfkill >/dev/null 2>&1; then
-    rfkill list bluetooth 2>&1 || true
+RFKILL_BIN="$(command -v rfkill 2>/dev/null || ([ -x /usr/sbin/rfkill ] && echo /usr/sbin/rfkill) || true)"
+if [ -n "$RFKILL_BIN" ]; then
+    "$RFKILL_BIN" list bluetooth 2>&1 || true
 else
     echo "rfkill not installed"
 fi

@@ -51,8 +51,9 @@ if ! command -v bluetoothctl >/dev/null 2>&1; then
 fi
 
 write_status "starting" "Enabling Bluetooth adapter..." "" "" 0
-if command -v rfkill >/dev/null 2>&1; then
-    rfkill unblock bluetooth >/dev/null 2>&1 || true
+RFKILL_BIN="$(command -v rfkill 2>/dev/null || ([ -x /usr/sbin/rfkill ] && echo /usr/sbin/rfkill) || true)"
+if [ -n "$RFKILL_BIN" ]; then
+    "$RFKILL_BIN" unblock bluetooth >/dev/null 2>&1 || true
 fi
 systemctl start bluetooth >/dev/null 2>&1 || true
 

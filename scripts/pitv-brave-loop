@@ -54,9 +54,11 @@ fi
 
 # Note: --enable-zero-copy is intentionally omitted because it can trigger GPU
 # crashes or invisible cursor planes on Pi 5 VideoCore VII under labwc/Wayland.
+# --disable-features=Vulkan avoids Brave/Chromium Ozone-Wayland Vulkan init errors.
 while :; do
     brave-browser \
         --ozone-platform=wayland \
+        --disable-features=Vulkan \
         --start-fullscreen \
         --noerrdialogs \
         --disable-infobars \

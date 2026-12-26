@@ -7,8 +7,10 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NUM}"
 export XDG_SESSION_TYPE="wayland"
 export XDG_CURRENT_DESKTOP="labwc"
 
-# Ensure a visible cursor theme is always selected on headless Lite builds
-if [ -d /usr/share/icons/DMZ-White/cursors ]; then
+# Ensure a visible cursor theme with a valid 'default' cursor is selected
+if [ -f /usr/share/icons/Adwaita/cursors/default ]; then
+    export XCURSOR_THEME="Adwaita"
+elif [ -d /usr/share/icons/DMZ-White/cursors ]; then
     export XCURSOR_THEME="DMZ-White"
 elif [ -d /usr/share/icons/whiteglass/cursors ]; then
     export XCURSOR_THEME="whiteglass"
