@@ -22,7 +22,7 @@ if [ -r /proc/bus/input/devices ]; then
     grep -E '^N: Name=' /proc/bus/input/devices || true
 fi
 echo "Cursor themes:"
-ls -d /usr/share/icons/*/cursors 2>&1 | head -n 10 || true
+find /usr/share/icons -maxdepth 2 -type d -name cursors 2>/dev/null | head -n 10 || true
 
 echo ""
 echo "--- Bluetooth & rfkill ---"
