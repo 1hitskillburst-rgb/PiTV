@@ -9,6 +9,9 @@
     <windowRule identifier="brave-browser" serverDecoration="no">
       <action name="Maximize" />
     </windowRule>
+    <windowRule identifier="Brave-browser" serverDecoration="no">
+      <action name="Maximize" />
+    </windowRule>
     <windowRule title="*PiTV Overlay*" serverDecoration="no">
       <action name="Unmaximize" />
       <action name="Center" />

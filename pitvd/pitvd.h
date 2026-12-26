@@ -5,9 +5,11 @@
 #include <stdint.h>
 #include <linux/input.h>
 
-#define PITVD_MAX_CONTROLLERS 4
-#define PITVD_VIRTUAL_NAME    "PiTV Virtual Input"
-#define PITVD_DEFAULT_CONFIG  "/etc/pitv/mapping.conf"
+#define PITVD_MAX_CONTROLLERS     4
+#define PITVD_VIRTUAL_NAME        "PiTV Virtual Input"
+#define PITVD_VIRTUAL_KBD_NAME    "PiTV Virtual Keyboard"
+#define PITVD_VIRTUAL_MOUSE_NAME  "PiTV Virtual Mouse"
+#define PITVD_DEFAULT_CONFIG      "/etc/pitv/mapping.conf"
 #define PITVD_DEFAULT_SOCK    "/run/pitv/pitvd.sock"
 #define PITVD_TICK_HZ         125
 #define PITVD_TICK_NS         (1000000000L / PITVD_TICK_HZ)
@@ -99,7 +101,9 @@ typedef struct {
 typedef void (*uinput_emit_hook_t)(void *ctx, uint16_t type, uint16_t code, int32_t value);
 
 typedef struct {
-    int                fd;
+    int                fd;        /* legacy alias of kbd_fd (>=0 when initialized) */
+    int                kbd_fd;
+    int                mouse_fd;
     uinput_emit_hook_t emit_hook;
     void              *emit_ctx;
 } uinput_dev_t;

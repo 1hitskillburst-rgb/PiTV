@@ -1,5 +1,6 @@
 #!/bin/sh
-# Pair a new Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
+# Pair an Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
+# Writes live JSON status to /var/lib/pitv/bt-pair-status.json for the Launcher UI.
 set -u
 
 AUTO=0
@@ -7,31 +8,93 @@ if [ "${1:-}" = "--auto" ]; then
     AUTO=1
 fi
 
+STATUS_DIR="/var/lib/pitv"
+STATUS_FILE="${STATUS_DIR}/bt-pair-status.json"
+SCAN_PID=""
+
+json_esc() {
+    printf '%s' "$1" | tr '\n\r\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+write_status() {
+    st_state="$1"
+    st_step="$2"
+    st_mac="${3:-}"
+    st_detail="${4:-}"
+    st_elapsed="${5:-0}"
+    if [ -d "$STATUS_DIR" ]; then
+        tmp="${STATUS_FILE}.tmp.$$"
+        printf '{"state":"%s","step":"%s","mac":"%s","detail":"%s","elapsed":%s}\n' \
+            "$(json_esc "$st_state")" \
+            "$(json_esc "$st_step")" \
+            "$(json_esc "$st_mac")" \
+            "$(json_esc "$st_detail")" \
+            "$st_elapsed" > "$tmp" 2>/dev/null || true
+        chmod 0644 "$tmp" 2>/dev/null || true
+        mv -f "$tmp" "$STATUS_FILE" 2>/dev/null || true
+    fi
+}
+
+cleanup() {
+    if [ -n "$SCAN_PID" ]; then
+        kill "$SCAN_PID" >/dev/null 2>&1 || true
+        wait "$SCAN_PID" 2>/dev/null || true
+    fi
+    bluetoothctl scan off >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
 if ! command -v bluetoothctl >/dev/null 2>&1; then
     echo "pitv-pair: bluetoothctl not found" >&2
+    write_status "error" "bluetoothctl is not installed" "" "Run sudo ./install.sh to install bluez." 0
+    exit 1
+fi
+
+write_status "starting" "Enabling Bluetooth adapter..." "" "" 0
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock bluetooth >/dev/null 2>&1 || true
+fi
+systemctl start bluetooth >/dev/null 2>&1 || true
+
+# Apply ERTM workaround immediately if parameter is writable
+if [ -w /sys/module/bluetooth/parameters/disable_ertm ]; then
+    echo Y > /sys/module/bluetooth/parameters/disable_ertm 2>/dev/null || true
+fi
+
+bluetoothctl power on >/dev/null 2>&1 || true
+bluetoothctl pairable on >/dev/null 2>&1 || true
+bluetoothctl agent NoInputNoOutput >/dev/null 2>&1 || true
+bluetoothctl default-agent >/dev/null 2>&1 || true
+
+if ! bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+    echo "pitv-pair: Bluetooth adapter failed to power on. Check 'rfkill list' and 'systemctl status bluetooth'." >&2
+    write_status "error" "Bluetooth is off" "" "Could not power on the Bluetooth adapter. Run 'sudo pitv-doctor' over SSH." 0
     exit 1
 fi
 
 echo "Powering on Bluetooth and scanning for Xbox controller..."
-bluetoothctl power on >/dev/null 2>&1 || true
-bluetoothctl pairable on >/dev/null 2>&1 || true
+echo "TIP: Hold the small PAIR button on TOP of the controller (next to LB/USB-C) until the Xbox logo flashes FAST."
 
-# Snapshot already-paired MACs so we don't mistakenly re-select an existing controller
+# Snapshot already-paired MACs so we detect newly discovered controllers
 PAIRED_LIST="$(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}')"
 
-# Scan up to 15 seconds for an unpaired Xbox controller in pairing mode
-bluetoothctl --timeout 15 scan on >/dev/null 2>&1 &
+# Scan up to 20 seconds for an unpaired Xbox / Microsoft controller in pairing mode
+bluetoothctl --timeout 22 scan on >/dev/null 2>&1 &
 SCAN_PID=$!
 
 MAC=""
+DEV_NAME=""
 i=0
-while [ "$i" -lt 15 ]; do
-    CANDS="$(bluetoothctl devices 2>/dev/null | awk '/[Xx]box/ {print $2}')"
+while [ "$i" -lt 20 ]; do
+    i=$((i + 1))
+    write_status "scanning" "Scanning for Xbox controller (${i}/20 s)..." "" "Hold the small Pair button on top until the Xbox logo flashes FAST." "$i"
+    CANDS="$(bluetoothctl devices 2>/dev/null | awk 'tolower($0) ~ /(xbox|microsoft)/ {print $2}')"
     for c in $CANDS; do
         case "$c" in
             [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f])
                 if ! printf '%s\n' "$PAIRED_LIST" | grep -qi "^${c}$"; then
                     MAC="$c"
+                    DEV_NAME="$(bluetoothctl devices 2>/dev/null | awk -v m="$c" '$2 == m { $1=""; $2=""; sub(/^  /, ""); print; exit }')"
                     break
                 fi
                 ;;
@@ -40,24 +103,52 @@ while [ "$i" -lt 15 ]; do
     if [ -n "$MAC" ]; then
         break
     fi
-    i=$((i + 1))
     sleep 1
 done
 
-kill "$SCAN_PID" >/dev/null 2>&1 || true
-wait "$SCAN_PID" 2>/dev/null || true
-bluetoothctl scan off >/dev/null 2>&1 || true
+cleanup
+SCAN_PID=""
 
 if [ -z "$MAC" ]; then
-    echo "pitv-pair: no new Xbox controller found. Put controller in pairing mode and retry." >&2
+    OLD_XBOX="$(bluetoothctl devices Paired 2>/dev/null | awk 'tolower($0) ~ /(xbox|microsoft)/ {print $2; exit}')"
+    if [ -n "$OLD_XBOX" ]; then
+        MSG="No NEW controller found. Already paired Xbox controller found at ${OLD_XBOX} — press its Xbox button once to reconnect, or click Forget first to re-pair."
+    else
+        MSG="No Xbox controller found. Make sure the Xbox logo is flashing FAST (hold the small top Pair button for 3 seconds — slow blink is NOT pairing mode). Pre-2016 Xbox One controllers lack Bluetooth."
+    fi
+    echo "pitv-pair: $MSG" >&2
+    write_status "error" "Controller not found" "$OLD_XBOX" "$MSG" "$i"
     exit 1
 fi
 
-echo "Found Xbox controller: $MAC"
-bluetoothctl pair "$MAC" || exit 1
-bluetoothctl trust "$MAC" || exit 1
-bluetoothctl connect "$MAC" || exit 1
+echo "Found controller: ${DEV_NAME:-Xbox Controller} ($MAC)"
+write_status "pairing" "Pairing with ${DEV_NAME:-Xbox Controller}..." "$MAC" "Keep controller close to the Pi 5." "$i"
 
+if ! bluetoothctl pair "$MAC" >/dev/null 2>&1; then
+    sleep 1
+    if ! bluetoothctl pair "$MAC" >/dev/null 2>&1; then
+        echo "pitv-pair: pairing failed for $MAC. Remove any partial entry and retry." >&2
+        write_status "error" "Pairing failed" "$MAC" "Hold Pair button until flashing FAST and try again (updating controller firmware on Windows/Xbox fixes most BLE errors)." "$i"
+        exit 1
+    fi
+fi
+
+write_status "trusting" "Trusting controller for auto-reconnect..." "$MAC" "" "$i"
+if ! bluetoothctl trust "$MAC" >/dev/null 2>&1; then
+    write_status "error" "Trust failed" "$MAC" "bluetoothctl trust $MAC returned an error." "$i"
+    exit 1
+fi
+
+write_status "connecting" "Connecting controller..." "$MAC" "" "$i"
+if ! bluetoothctl connect "$MAC" >/dev/null 2>&1; then
+    sleep 1
+    if ! bluetoothctl connect "$MAC" >/dev/null 2>&1; then
+        write_status "error" "Paired, but connect failed" "$MAC" "Press the Xbox button once to wake & connect, or run 'sudo pitv-doctor'." "$i"
+        exit 1
+    fi
+fi
+
+write_status "connected" "Xbox controller connected!" "$MAC" "Logo should be solid white. Use D-Pad, Left Stick (mouse), A (select), B (back), Guide (menu)." "$i"
 if [ "$AUTO" -eq 0 ]; then
-    echo "Done. Check connected status with: bluetoothctl info $MAC"
+    echo "Done! Check status with: bluetoothctl info $MAC"
 fi

@@ -17,6 +17,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/un.h>
@@ -508,6 +509,94 @@ static void handle_api_bt_list(int fd)
         line = strtok_r(NULL, "\n", &save);
     }
     sb_appendf(resp, sizeof(resp), &pos, "]");
+    send_json(fd, 200, resp);
+}
+
+static void handle_api_bt_pair_status(int fd)
+{
+    FILE *fp = fopen("/var/lib/pitv/bt-pair-status.json", "r");
+    if (!fp) {
+        send_json(fd, 200, "{\"state\":\"idle\",\"step\":\"Ready to pair\"}");
+        return;
+    }
+    char buf[2048];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    if (n == 0 || buf[0] != '{') {
+        send_json(fd, 200, "{\"state\":\"idle\",\"step\":\"Ready to pair\"}");
+        return;
+    }
+    send_response(fd, 200, "OK", "application/json; charset=utf-8", buf, n);
+}
+
+static bool json_has_substring(const char *s, const char *needle)
+{
+    return s && needle && strstr(s, needle) != NULL;
+}
+
+static void handle_api_diagnostics(int fd, const ctl_cfg_t *cfg)
+{
+    char out[4096] = {0};
+    char wl[256] = {0};
+    discover_wayland_display(wl, sizeof(wl));
+
+    struct stat st;
+    bool sock_ok = (stat(cfg->pitvd_sock, &st) == 0);
+    bool uinput_exists = (stat("/dev/uinput", &st) == 0);
+    unsigned int uinput_mode = uinput_exists ? (unsigned int)(st.st_mode & 0777) : 0;
+
+    char pitvd_state[32] = "unknown";
+    const char *sc_argv[] = { "systemctl", "is-active", "pitvd", NULL };
+    (void)run_cmd_capture_timeout(sc_argv, out, sizeof(out), 3000, false);
+    if (out[0] != '\0') {
+        size_t l = strlen(out);
+        while (l > 0 && (out[l - 1] == '\n' || out[l - 1] == '\r' || out[l - 1] == ' ')) {
+            out[--l] = '\0';
+        }
+        size_t sp = 0;
+        json_append_escaped(pitvd_state, sizeof(pitvd_state), &sp, out);
+    }
+
+    bool bt_powered = false;
+    bool bt_blocked = false;
+    const char *bt_show[] = { "bluetoothctl", "show", NULL };
+    if (run_cmd_capture_timeout(bt_show, out, sizeof(out), 3000, false) == 0) {
+        bt_powered = json_has_substring(out, "Powered: yes");
+    }
+    const char *rf_argv[] = { "rfkill", "list", "bluetooth", NULL };
+    if (run_cmd_capture_timeout(rf_argv, out, sizeof(out), 2000, false) == 0) {
+        bt_blocked = json_has_substring(out, "Soft blocked: yes") ||
+                     json_has_substring(out, "Hard blocked: yes");
+    }
+
+    int bt_connected_count = 0;
+    const char *bt_conn[] = { "bluetoothctl", "devices", "Connected", NULL };
+    if (run_cmd_capture_timeout(bt_conn, out, sizeof(out), 3000, false) == 0) {
+        char *save = NULL;
+        char *line = strtok_r(out, "\n", &save);
+        while (line) {
+            if (strncmp(line, "Device ", 7) == 0) {
+                bt_connected_count++;
+            }
+            line = strtok_r(NULL, "\n", &save);
+        }
+    }
+
+    char wl_e[320] = {0};
+    size_t wp = 0;
+    json_append_escaped(wl_e, sizeof(wl_e), &wp, wl);
+
+    char resp[1024];
+    snprintf(resp, sizeof(resp),
+             "{\"pitvd_state\":\"%s\",\"pitvd_sock_ok\":%s,"
+             "\"uinput_exists\":%s,\"uinput_mode\":\"%04o\","
+             "\"bt_powered\":%s,\"bt_blocked\":%s,"
+             "\"bt_connected_count\":%d,\"wayland_display\":\"%s\"}",
+             pitvd_state, sock_ok ? "true" : "false",
+             uinput_exists ? "true" : "false", uinput_mode,
+             bt_powered ? "true" : "false", bt_blocked ? "true" : "false",
+             bt_connected_count, wl_e);
     send_json(fd, 200, resp);
 }
 
@@ -1029,7 +1118,7 @@ static void handle_auth_post(int fd, const ctl_cfg_t *cfg, const char *body)
     char extra[512];
     snprintf(extra, sizeof(extra),
              "Location: http://127.0.0.1:%d%s\r\n"
-             "Set-Cookie: pitv_auth=%s; HttpOnly; SameSite=Strict; Path=/\r\n",
+             "Set-Cookie: pitv_auth=%s; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000\r\n",
              cfg->port, next, cfg->token);
     send_response_extra(fd, 303, "See Other", "text/plain", extra, "Redirecting\n", 12);
 }
@@ -1171,6 +1260,10 @@ static void handle_client(int cfd, ctl_server_t *srv)
             handle_api_wifi_connect(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth") == 0) {
             handle_api_bt_list(cfd);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth/pair-status") == 0) {
+            handle_api_bt_pair_status(cfd);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/diagnostics") == 0) {
+            handle_api_diagnostics(cfd, cfg);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/bluetooth/pair") == 0) {
             handle_api_bt_action(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/audio") == 0) {

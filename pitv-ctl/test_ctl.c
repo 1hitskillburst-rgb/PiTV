@@ -199,7 +199,7 @@ static void test_http_integration(void)
              port, strlen(auth_body), auth_body);
     send_http_and_read(port, req, resp, sizeof(resp));
     assert(strstr(resp, "303 See Other") != NULL);
-    assert(strstr(resp, "Set-Cookie: pitv_auth=secret_test_token_12345; HttpOnly; SameSite=Strict") != NULL);
+    assert(strstr(resp, "Set-Cookie: pitv_auth=secret_test_token_12345; HttpOnly; SameSite=Lax") != NULL);
 
     ctl_server_stop(&srv);
     pthread_join(th, NULL);

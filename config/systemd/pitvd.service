@@ -1,6 +1,6 @@
 [Unit]
 Description=PiTV Xbox Controller evdev-to-uinput Daemon
-After=systemd-udevd.service systemd-udev-settle.service
+After=systemd-modules-load.service systemd-udevd.service systemd-udev-settle.service
 Before=graphical.target
 
 [Service]

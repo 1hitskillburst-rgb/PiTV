@@ -40,10 +40,11 @@ fi
 START_URL="http://127.0.0.1:${PORT}${NEXT}"
 if [ -n "$TOKEN" ]; then
     BOOT_HTML="${RUNTIME_DIR}/pitv-overlay-boot.html"
-    umask 077
-    cat > "$BOOT_HTML" <<EOF
+    (
+        umask 077
+        cat > "$BOOT_HTML" <<EOF
 <!DOCTYPE html><meta charset="utf-8"><title>PiTV Overlay</title>
-<body style="background:#0b0e14">
+<body style="background:#0d0620">
 <form id="f" method="POST" action="http://127.0.0.1:${PORT}/auth">
 <input type="hidden" name="token" value="${TOKEN}">
 <input type="hidden" name="next" value="${NEXT}">
@@ -51,6 +52,7 @@ if [ -n "$TOKEN" ]; then
 <script>document.getElementById("f").submit();</script>
 </body>
 EOF
+    )
     chmod 0600 "$BOOT_HTML"
     START_URL="file://${BOOT_HTML}"
 fi

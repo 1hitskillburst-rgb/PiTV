@@ -66,15 +66,19 @@ See [`pi-gen/README.md`](pi-gen/README.md) to bake PiTV directly into a flashabl
 
 ### Pairing Methods
 1. **CLI (`pitv-pair`):**
-   - Put the Xbox controller in pairing mode (hold the small top pair button until the Xbox logo flashes rapidly).
+   - Press the **Xbox button** to turn the controller ON (logo blinks *slowly* — NOT pairing mode yet).
+   - Hold the small **Pair button on the top edge** (next to USB-C / LB) for **3 seconds** until the Xbox logo flashes **FAST**.
    - Run over SSH:
      ```bash
      sudo pitv-pair
      ```
-2. **Launcher UI:**
-   - Open **Settings → Bluetooth** in the PiTV Launcher (using a temporary USB keyboard/mouse on first setup, or an already paired remote) and click **Scan & Pair Xbox Controller**.
+2. **Launcher UI (Guided 4-Step Wizard):**
+   - Click **Pair Controller** in the left sidebar or Quick Actions row, put the controller into **fast-blinking** pairing mode, and select **Scan & Pair Xbox Controller** to see live pairing progress.
 
-Once paired and trusted, pressing the Xbox button wakes the controller and auto-reconnects within ~2 seconds.
+> **Compatibility & Troubleshooting:**
+> - **Pre-2016 Xbox One controllers** do not have Bluetooth — use a USB cable or Xbox Wireless Adapter.
+> - **Already paired?** Just tap the Xbox button once (don't hold Pair) to reconnect in ~2 seconds.
+> - **Mouse/controller/API issues?** Run `sudo pitv-doctor` over SSH or open **Settings → Diagnostics** in the launcher.
 
 ---
 

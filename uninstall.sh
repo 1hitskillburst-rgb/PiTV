@@ -70,7 +70,8 @@ rm -f /usr/local/bin/pitvd /usr/local/bin/pitv-ctl \
       /usr/local/bin/pitv-session /usr/local/bin/pitv-brave-loop \
       /usr/local/bin/pitv-overlay /usr/local/bin/pitv-osk-toggle \
       /usr/local/bin/pitv-pair /usr/local/bin/pitv-power \
-      /usr/local/bin/pitv-gen-policy /usr/local/bin/pitv-bench
+      /usr/local/bin/pitv-gen-policy /usr/local/bin/pitv-bench \
+      /usr/local/bin/pitv-doctor
 rm -rf /opt/pitv
 
 if id pitvd >/dev/null 2>&1; then

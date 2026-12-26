@@ -93,7 +93,8 @@ curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources \
 
 echo "==> [3/8] Installing Wayland, Brave, PipeWire, BlueZ, and build packages..."
 apt-get update -qq
-PKGS="labwc wvkbd wlr-randr brave-browser network-manager bluez \
+PKGS="labwc wvkbd wlr-randr brave-browser network-manager bluez rfkill \
+dmz-cursor-theme xcursor-themes fonts-dejavu-core \
 pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
 systemd-zram-generator gcc make libc6-dev linux-libc-dev util-linux"
 
@@ -131,13 +132,14 @@ echo "==> [5/8] Installing launcher, scripts, and configuration files..."
 install -d -m 0755 /opt/pitv/launcher /etc/pitv /etc/pitv/labwc /var/lib/pitv/brave-profile/Default
 install -m 0644 "$REPO_DIR"/launcher/* /opt/pitv/launcher/
 
-for s in pitv-session pitv-brave-loop pitv-overlay pitv-osk-toggle pitv-pair pitv-power pitv-gen-policy; do
+for s in pitv-session pitv-brave-loop pitv-overlay pitv-osk-toggle pitv-pair pitv-power pitv-gen-policy pitv-doctor; do
     install -m 0755 "$REPO_DIR/scripts/$s" "/usr/local/bin/$s"
 done
 install -m 0755 "$REPO_DIR/scripts/bench.sh" /usr/local/bin/pitv-bench
 
 install -m 0644 "$REPO_DIR/config/labwc/rc.xml" /etc/pitv/labwc/rc.xml
 install -m 0644 "$REPO_DIR/config/labwc/autostart" /etc/pitv/labwc/autostart
+install -m 0644 "$REPO_DIR/config/labwc/environment" /etc/pitv/labwc/environment
 
 copy_cfg() {
     src="$1"
@@ -203,7 +205,15 @@ install -m 0644 "$REPO_DIR/config/sys/99-pitv-uinput.rules" /etc/udev/rules.d/99
 install -m 0644 "$REPO_DIR/config/sys/modules-pitv.conf" /etc/modules-load.d/pitv.conf
 modprobe uinput >/dev/null 2>&1 || true
 udevadm control --reload-rules >/dev/null 2>&1 || true
-udevadm trigger /dev/uinput >/dev/null 2>&1 || true
+udevadm trigger --action=add --subsystem-match=misc --sysname-match=uinput >/dev/null 2>&1 || true
+udevadm settle --timeout=5 >/dev/null 2>&1 || true
+if [ -e /dev/uinput ]; then
+    chgrp input /dev/uinput >/dev/null 2>&1 || true
+    chmod 0660 /dev/uinput >/dev/null 2>&1 || true
+fi
+if [ -w /sys/module/bluetooth/parameters/disable_ertm ]; then
+    echo Y > /sys/module/bluetooth/parameters/disable_ertm 2>/dev/null || true
+fi
 
 # Bluetooth main.conf tuning scoped strictly to [General] for Xbox Series X|S & One S
 if [ -f /etc/bluetooth/main.conf ]; then
@@ -338,6 +348,7 @@ chown "$PITV_USER":"$PITV_USER" "$BASH_PROF"
 
 systemctl daemon-reload
 systemctl enable NetworkManager bluetooth pitvd pitv-ctl >/dev/null 2>&1 || true
+systemctl restart pitvd pitv-ctl >/dev/null 2>&1 || true
 loginctl enable-linger "$PITV_USER" >/dev/null 2>&1 || true
 
 if [ "$PITV_CEC" -eq 1 ]; then
@@ -349,5 +360,9 @@ fi
 echo ""
 echo "PiTV installation complete!"
 echo "Next steps:"
-echo "  1. Pair your Xbox controller: sudo pitv-pair"
+echo "  1. Pair your Xbox controller (One S / Series X|S with Bluetooth):"
+echo "     a) Press the Xbox button to turn it on (slow blink)."
+echo "     b) Hold the small PAIR button on TOP (next to LB / USB-C) for 3 s until the logo flashes FAST."
+echo "     c) Run: sudo pitv-pair"
 echo "  2. Reboot into PiTV:          sudo reboot"
+echo "  3. If anything errors:        sudo pitv-doctor"

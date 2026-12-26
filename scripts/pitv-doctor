@@ -1,0 +1,61 @@
+#!/bin/sh
+# PiTV Diagnostic Report (run over SSH: sudo pitv-doctor)
+set -u
+
+echo "=== PiTV Doctor ($(date -Iseconds)) ==="
+echo ""
+echo "--- Services ---"
+for svc in pitvd pitv-ctl bluetooth NetworkManager; do
+    st="$(systemctl is-active "$svc" 2>/dev/null || true)"
+    echo "  ${svc}: ${st:-unknown}"
+done
+
+echo ""
+echo "--- /dev/uinput & pitvd socket ---"
+ls -la /dev/uinput 2>&1 || true
+ls -la /run/pitv/ 2>&1 || true
+echo "pitvd groups: $(id pitvd 2>&1 || true)"
+
+echo ""
+echo "--- Input Devices (virtual mouse/keyboard + gamepads) ---"
+if [ -r /proc/bus/input/devices ]; then
+    grep -E '^N: Name=' /proc/bus/input/devices || true
+fi
+
+echo ""
+echo "--- Bluetooth & rfkill ---"
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill list bluetooth 2>&1 || true
+else
+    echo "rfkill not installed"
+fi
+if [ -r /sys/module/bluetooth/parameters/disable_ertm ]; then
+    echo "disable_ertm=$(cat /sys/module/bluetooth/parameters/disable_ertm)"
+fi
+bluetoothctl show 2>&1 | grep -E 'Name:|Powered:|Pairable:' || true
+echo "Paired:"
+bluetoothctl devices Paired 2>&1 || true
+echo "Connected:"
+bluetoothctl devices Connected 2>&1 || true
+
+echo ""
+echo "--- Wayland & Audio ---"
+ls -la /etc/pitv/labwc/ 2>&1 || true
+ls -la /run/user/*/wayland-* 2>&1 || true
+# shellcheck disable=SC2009
+ps -eo pid,user,comm | grep -E 'labwc|brave|pitvd|pitv-ctl|wvkbd' || true
+echo "Healthz:"
+curl -fsS -m 2 http://127.0.0.1:8787/healthz 2>&1 || echo "pitv-ctl /healthz FAILED"
+echo ""
+
+echo ""
+echo "--- Recent Logs (pitvd) ---"
+journalctl -u pitvd -n 15 --no-pager 2>&1 || true
+
+echo ""
+echo "--- Recent Logs (pitv-ctl) ---"
+journalctl -u pitv-ctl -n 15 --no-pager 2>&1 || true
+
+echo ""
+echo "--- Recent Logs (pitv-brave) ---"
+journalctl -t pitv-brave -n 15 --no-pager 2>&1 || true

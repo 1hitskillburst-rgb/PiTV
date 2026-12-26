@@ -20,9 +20,9 @@ if [ -r /etc/pitv/api.token ]; then
     TOKEN="$(tr -d ' \r\n' < /etc/pitv/api.token)"
 fi
 
-# Wait briefly for pitv-ctl on localhost before opening homepage
+# Wait up to 10s for pitv-ctl on localhost before opening homepage
 i=0
-while [ "$i" -lt 25 ]; do
+while [ "$i" -lt 50 ]; do
     if curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
         break
     fi
@@ -35,10 +35,11 @@ done
 START_URL="http://127.0.0.1:${PORT}/"
 if [ -n "$TOKEN" ]; then
     BOOT_HTML="${RUNTIME_DIR}/pitv-boot.html"
-    umask 077
-    cat > "$BOOT_HTML" <<EOF
+    (
+        umask 077
+        cat > "$BOOT_HTML" <<EOF
 <!DOCTYPE html><meta charset="utf-8"><title>PiTV</title>
-<body style="background:#0b0e14">
+<body style="background:#0d0620">
 <form id="f" method="POST" action="http://127.0.0.1:${PORT}/auth">
 <input type="hidden" name="token" value="${TOKEN}">
 <input type="hidden" name="next" value="/">
@@ -46,10 +47,13 @@ if [ -n "$TOKEN" ]; then
 <script>document.getElementById("f").submit();</script>
 </body>
 EOF
+    )
     chmod 0600 "$BOOT_HTML"
     START_URL="file://${BOOT_HTML}"
 fi
 
+# Note: --enable-zero-copy is intentionally omitted because it can trigger GPU
+# crashes or invisible cursor planes on Pi 5 VideoCore VII under labwc/Wayland.
 while :; do
     brave-browser \
         --ozone-platform=wayland \
@@ -61,7 +65,6 @@ while :; do
         --disable-session-crashed-bubble \
         --ignore-gpu-blocklist \
         --enable-gpu-rasterization \
-        --enable-zero-copy \
         --force-device-scale-factor="$SCALE" \
         --user-data-dir="$PROFILE_DIR" \
         --disk-cache-dir="$CACHE_DIR" \

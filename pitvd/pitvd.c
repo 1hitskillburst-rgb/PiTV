@@ -105,7 +105,9 @@ static bool is_gamepad_fd(int fd, char *name_out, size_t name_sz,
     if (ioctl(fd, EVIOCGNAME(name_sz), name_out) < 0) {
         snprintf(name_out, name_sz, "Unknown Input");
     }
-    if (strcmp(name_out, PITVD_VIRTUAL_NAME) == 0) {
+    if (strcmp(name_out, PITVD_VIRTUAL_NAME) == 0 ||
+        strcmp(name_out, PITVD_VIRTUAL_KBD_NAME) == 0 ||
+        strcmp(name_out, PITVD_VIRTUAL_MOUSE_NAME) == 0) {
         return false;
     }
 
@@ -527,9 +529,13 @@ int main(int argc, char **argv)
     }
 
     if (uinput_create(&st.uinput, PITVD_VIRTUAL_NAME) < 0) {
-        perror("pitvd: uinput_create (/dev/uinput)");
+        fprintf(stderr, "pitvd: FAILED to create virtual mouse/keyboard via /dev/uinput (%s). "
+                "Check uinput module and /etc/udev/rules.d/99-pitv-uinput.rules\n",
+                strerror(errno));
         return 1;
     }
+    fprintf(stderr, "pitvd: created virtual devices (%s, %s)\n",
+            PITVD_VIRTUAL_KBD_NAME, PITVD_VIRTUAL_MOUSE_NAME);
 
     st.epoll_fd = epoll_create1(EPOLL_CLOEXEC);
     if (st.epoll_fd < 0) {

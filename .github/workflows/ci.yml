@@ -37,7 +37,7 @@ jobs:
 
       - name: Lint shell scripts
         run: |
-          for f in install.sh uninstall.sh scripts/bench.sh scripts/pitv-brave-loop scripts/pitv-gen-policy scripts/pitv-osk-toggle scripts/pitv-overlay scripts/pitv-pair scripts/pitv-power scripts/pitv-session; do
+          for f in install.sh uninstall.sh scripts/bench.sh scripts/pitv-brave-loop scripts/pitv-doctor scripts/pitv-gen-policy scripts/pitv-osk-toggle scripts/pitv-overlay scripts/pitv-pair scripts/pitv-power scripts/pitv-session; do
             sh -n "$f"
           done
           bash -n pi-gen/stage-pitv/prerun.sh pi-gen/stage-pitv/00-pitv/00-run.sh

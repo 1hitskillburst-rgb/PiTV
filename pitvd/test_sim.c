@@ -120,6 +120,8 @@ static void init_test_state(pitvd_state_t *st, cap_log_t *log, pitv_mode_t mode)
     pitv_config_defaults(&st->cfg);
     st->mode = mode;
     st->uinput.fd = -1;
+    st->uinput.kbd_fd = -1;
+    st->uinput.mouse_fd = -1;
     st->uinput.emit_hook = cap_hook;
     st->uinput.emit_ctx = log;
     for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
@@ -324,7 +326,7 @@ static void test_uinput_integration(void)
     nanosleep(&ts, NULL);
 
     char out_path[280];
-    assert(find_virtual_input_event(PITVD_VIRTUAL_NAME, out_path, sizeof(out_path)) == 0);
+    assert(find_virtual_input_event(PITVD_VIRTUAL_MOUSE_NAME, out_path, sizeof(out_path)) == 0);
     int out_fd = open(out_path, O_RDONLY | O_NONBLOCK);
     assert(out_fd >= 0);
 

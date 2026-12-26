@@ -180,7 +180,7 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
             if (st->mode == MODE_UI &&
                 (st->last_stick_move_ms <= st->last_dpad_ms ||
                  (ts_ms >= st->last_stick_move_ms &&
-                  (ts_ms - st->last_stick_move_ms) > 2000ULL))) {
+                  (ts_ms - st->last_stick_move_ms) > 5000ULL))) {
                 c->active_a_code = st->cfg.key_a_ui;
             } else {
                 c->active_a_code = BTN_LEFT;
