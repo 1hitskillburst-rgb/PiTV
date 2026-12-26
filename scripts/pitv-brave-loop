@@ -59,6 +59,7 @@ while :; do
     brave-browser \
         --ozone-platform=wayland \
         --disable-features=Vulkan \
+        --force-dark-mode \
         --start-fullscreen \
         --noerrdialogs \
         --disable-infobars \

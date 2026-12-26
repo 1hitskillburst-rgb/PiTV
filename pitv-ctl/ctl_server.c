@@ -477,9 +477,11 @@ static void handle_api_bt_list(int fd)
 {
     char devs[CMD_OUT_SZ] = {0};
     char conn[CMD_OUT_SZ] = {0};
-    const char *a_all[]  = { "bluetoothctl", "devices", NULL };
+    /* Only return Paired and Connected devices so nearby random BLE MAC beacons
+     * (appliances, neighbors' phones, etc.) never clutter the UI as gibberish. */
+    const char *a_pair[] = { "bluetoothctl", "devices", "Paired", NULL };
     const char *a_conn[] = { "bluetoothctl", "devices", "Connected", NULL };
-    (void)run_cmd_capture(a_all, devs, sizeof(devs));
+    (void)run_cmd_capture(a_pair, devs, sizeof(devs));
     (void)run_cmd_capture(a_conn, conn, sizeof(conn));
 
     char resp[CMD_OUT_SZ];

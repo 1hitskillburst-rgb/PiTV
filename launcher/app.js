@@ -350,21 +350,24 @@
   }
 
   document.addEventListener("keydown", (ev) => {
+    const active = document.activeElement;
+    const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key)) {
-      const active = document.activeElement;
-      if (active && active.tagName === "INPUT" && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+      if (typing && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
         return;
       }
       ev.preventDefault();
       moveFocus(ev.key);
-    } else if (ev.key === "Escape") {
+    } else if (ev.key === "Escape" || (ev.key === "Backspace" && !typing)) {
       if (PAGE === "overlay") {
+        ev.preventDefault();
         reportOverlayState(false);
         setMode("pointer");
         window.close();
       } else {
         const settingsView = document.getElementById("view-settings");
         if (settingsView && !settingsView.hidden) {
+          ev.preventDefault();
           showHome();
         }
       }
@@ -802,10 +805,12 @@
     const list = document.getElementById("bt-list");
     const msg = document.getElementById("bt-msg");
     try {
-      const devs = await api("/api/bluetooth");
+      const raw = await api("/api/bluetooth");
+      const macOnlyRe = /^[0-9A-Fa-f]{2}(-[0-9A-Fa-f]{2}){5}$/;
+      const devs = Array.isArray(raw) ? raw.filter((d) => d && !macOnlyRe.test((d.name || "").trim())) : [];
       list.innerHTML = "";
-      if (!Array.isArray(devs) || !devs.length) {
-        list.innerHTML = "<div class='hint'>No paired Bluetooth devices yet. Follow steps 1–4 above!</div>";
+      if (!devs.length) {
+        list.innerHTML = "<div class='hint'>No paired controllers yet. Hold the small top Pair button on your Xbox controller until it flashes fast, then click Scan &amp; Pair Xbox Controller above.</div>";
         return;
       }
       devs.forEach((d) => {

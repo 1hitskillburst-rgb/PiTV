@@ -89,7 +89,7 @@ i=0
 while [ "$i" -lt 20 ]; do
     i=$((i + 1))
     write_status "scanning" "Scanning for Xbox controller (${i}/20 s)..." "" "Hold the small Pair button on top until the Xbox logo flashes FAST." "$i"
-    CANDS="$(bluetoothctl devices 2>/dev/null | awk 'tolower($0) ~ /(xbox|microsoft)/ {print $2}')"
+    CANDS="$(bluetoothctl devices 2>/dev/null | awk 'tolower($0) ~ /(xbox|x-box|microsoft|wireless controller|gamepad)/ {print $2}')"
     for c in $CANDS; do
         case "$c" in
             [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f])
