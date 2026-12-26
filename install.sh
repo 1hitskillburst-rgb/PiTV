@@ -140,6 +140,7 @@ install -m 0755 "$REPO_DIR/scripts/bench.sh" /usr/local/bin/pitv-bench
 install -m 0644 "$REPO_DIR/config/labwc/rc.xml" /etc/pitv/labwc/rc.xml
 install -m 0644 "$REPO_DIR/config/labwc/autostart" /etc/pitv/labwc/autostart
 install -m 0644 "$REPO_DIR/config/labwc/environment" /etc/pitv/labwc/environment
+install -m 0644 "$REPO_DIR/config/labwc/themerc-override" /etc/pitv/labwc/themerc-override
 
 copy_cfg() {
     src="$1"

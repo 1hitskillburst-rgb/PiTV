@@ -52,15 +52,30 @@ EOF
     START_URL="file://${BOOT_HTML}"
 fi
 
-# Note: --enable-zero-copy is intentionally omitted because it can trigger GPU
-# crashes or invisible cursor planes on Pi 5 VideoCore VII under labwc/Wayland.
-# --disable-features=Vulkan avoids Brave/Chromium Ozone-Wayland Vulkan init errors.
+# Note:
+# - --enable-zero-copy is omitted (VideoCore VII crashes/invisible cursor planes).
+# - --disable-features=Vulkan avoids Ozone-Wayland Vulkan init errors.
+# - --kiosk avoids Brave's 1px window border/gray chrome edge on labwc;
+#   brave://extensions stays reachable from the Launcher and Guide overlay menu.
+# - --force-device-scale-factor is only applied when PITV_SCALE_FACTOR != 1/1.0
+#   (fractional values like 1.25 on 1360x768 cause .4px Wayland edge seams).
+SCALE_FLAG=""
+case "$SCALE" in
+    ""|"1"|"1.0") ;;
+    *)
+        if [ "${PITV_FORCE_SCALE:-0}" = "1" ]; then
+            SCALE_FLAG="--force-device-scale-factor=${SCALE}"
+        fi
+        ;;
+esac
+
 while :; do
+    # shellcheck disable=SC2086
     brave-browser \
         --ozone-platform=wayland \
         --disable-features=Vulkan \
         --force-dark-mode \
-        --start-fullscreen \
+        --kiosk \
         --noerrdialogs \
         --disable-infobars \
         --no-first-run \
@@ -68,7 +83,7 @@ while :; do
         --disable-session-crashed-bubble \
         --ignore-gpu-blocklist \
         --enable-gpu-rasterization \
-        --force-device-scale-factor="$SCALE" \
+        $SCALE_FLAG \
         --user-data-dir="$PROFILE_DIR" \
         --disk-cache-dir="$CACHE_DIR" \
         --disk-cache-size=134217728 \

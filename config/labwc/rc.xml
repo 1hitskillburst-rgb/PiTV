@@ -2,7 +2,7 @@
 <labwc_config>
   <core>
     <gap>0</gap>
-    <decoration>server</decoration>
+    <decoration>none</decoration>
   </core>
 
   <placement>
