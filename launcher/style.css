@@ -18,6 +18,11 @@
   box-sizing: border-box;
 }
 
+/* Ensure HTML hidden attribute always overrides display:flex / display:grid rules */
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;

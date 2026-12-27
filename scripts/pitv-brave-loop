@@ -55,8 +55,9 @@ fi
 # Note:
 # - --enable-zero-copy is omitted (VideoCore VII crashes/invisible cursor planes).
 # - --disable-features=Vulkan avoids Ozone-Wayland Vulkan init errors.
-# - --kiosk avoids Brave's 1px window border/gray chrome edge on labwc;
-#   brave://extensions stays reachable from the Launcher and Guide overlay menu.
+# - --start-fullscreen keeps tabs, address bar, and extension icons reachable
+#   by moving the cursor to the top edge (zero border via labwc decoration=none,
+#   themerc-override border.width=0, and 1.0 scale).
 # - --force-device-scale-factor is only applied when PITV_SCALE_FACTOR != 1/1.0
 #   (fractional values like 1.25 on 1360x768 cause .4px Wayland edge seams).
 SCALE_FLAG=""
@@ -75,7 +76,7 @@ while :; do
         --ozone-platform=wayland \
         --disable-features=Vulkan \
         --force-dark-mode \
-        --kiosk \
+        --start-fullscreen \
         --noerrdialogs \
         --disable-infobars \
         --no-first-run \

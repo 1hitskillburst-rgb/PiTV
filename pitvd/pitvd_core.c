@@ -191,7 +191,7 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
         }
         break;
 
-    case BTN_WEST: /* X */
+    case BTN_X: /* Xbox X (Linux BTN_NORTH == 0x133) -> Right click */
         if (down) {
             release_active_key(st, &c->active_x_code);
             c->active_x_code = st->cfg.key_x;
@@ -215,7 +215,7 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
         }
         break;
 
-    case BTN_NORTH: /* Y */
+    case BTN_Y: /* Xbox Y (Linux BTN_WEST == 0x134) -> OSK / URL bar */
         if (down) {
             if (c->lb_held) {
                 /* Focus browser address bar */

@@ -167,7 +167,7 @@ static void test_state_machine(void)
     /* 4. Disconnect releases any active held keys */
     init_test_state(&st, &log, MODE_UI);
     pitvd_handle_button(&st, c, BTN_SOUTH, 1, 100);
-    pitvd_handle_button(&st, c, BTN_WEST, 1, 100);
+    pitvd_handle_button(&st, c, BTN_X, 1, 100);
     pitvd_release_controller_keys(&st, c);
     assert(has_ev(&log, EV_KEY, KEY_ENTER, 0));
     assert(has_ev(&log, EV_KEY, BTN_RIGHT, 0));
