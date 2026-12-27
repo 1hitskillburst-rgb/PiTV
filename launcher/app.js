@@ -439,15 +439,22 @@
       const ovVol = document.getElementById("ov-vol-val");
       const setVol = document.getElementById("audio-vol-label");
 
-      if (net) net.textContent = s.network || "Offline";
-      if (vol) vol.textContent = s.muted ? "Muted" : "Vol " + currentVol + "%";
+      const isOnline = s.network && s.network !== "Offline";
+      if (net) {
+        net.textContent = isOnline ? "✓" : "Offline";
+        if (net.parentElement) net.parentElement.className = "st-item " + (isOnline ? "is-ok" : "is-off");
+      }
+      if (vol) vol.textContent = s.muted ? "Muted" : currentVol + "%";
       if (tmp) tmp.textContent = tempStr;
-      if (ovSt) ovSt.textContent = tempStr + " • " + (s.network || "Offline");
+      if (ovSt) ovSt.textContent = tempStr + (isOnline ? " | Wi-Fi" : " | Offline");
       if (ovVol) ovVol.textContent = s.muted ? "Muted" : currentVol + "%";
       if (setVol) setVol.textContent = s.muted ? "Muted" : currentVol + "%";
     } catch (err) {
       const net = document.getElementById("status-net");
-      if (net) net.textContent = "API Error";
+      if (net) {
+        net.textContent = "Offline";
+        if (net.parentElement) net.parentElement.className = "st-item is-off";
+      }
       if (PAGE === "launcher") {
         if (err.status === 401) {
           showAlert("Local API session expired (HTTP 401). Press Restart Brave or reboot Pi to refresh session cookie.", "Diagnostics", () => openSettingsTab("diagnostics"), "api");
@@ -620,25 +627,18 @@
   document.getElementById("qa-osk").onclick = () => api("/api/osk", { method: "POST" }).catch(() => {});
   document.getElementById("qa-ext").onclick = () => openSettingsTab("extensions");
 
-  /* Sidebar items */
+  /* Sidebar items (single unified sidebar — no second tab bar!) */
+  let currentTab = "home";
   document.querySelectorAll(".side-item").forEach((btn) => {
     btn.onclick = () => {
       const s = btn.dataset.side;
       if (s === "home") showHome();
-      else if (s === "controller") openSettingsTab("bluetooth");
       else if (s === "keyboard") api("/api/osk", { method: "POST" }).catch(() => {});
-      else if (s === "extensions") openSettingsTab("extensions");
-      else if (s === "tiles") openSettingsTab("tiles");
-      else if (s === "wifi") openSettingsTab("wifi");
-      else if (s === "audio") openSettingsTab("audio");
-      else if (s === "diagnostics") openSettingsTab("diagnostics");
-      else openSettingsTab("system");
+      else openSettingsTab(s);
     };
   });
 
-  function loadActiveTab() {
-    const active = document.querySelector(".tab-btn.active");
-    const tab = active ? active.dataset.tab : "bluetooth";
+  function loadActiveTab(tab) {
     if (tab === "wifi") loadWifi();
     else if (tab === "bluetooth") { loadBluetooth(); pollPairStatusOnce(); }
     else if (tab === "audio") loadAudio();
@@ -650,6 +650,7 @@
 
   function showHome() {
     stopPairPolling();
+    currentTab = "home";
     document.getElementById("view-settings").hidden = true;
     document.getElementById("view-home").hidden = false;
     document.getElementById("page-title").textContent = "Home";
@@ -659,6 +660,8 @@
   }
 
   function openSettingsTab(tab) {
+    if (tab !== "bluetooth") stopPairPolling();
+    currentTab = tab;
     document.getElementById("view-home").hidden = true;
     document.getElementById("view-settings").hidden = false;
     const titleMap = {
@@ -669,24 +672,17 @@
       tiles: "Edit Apps",
       extensions: "Extensions",
       diagnostics: "Diagnostics",
-      system: "Settings"
+      system: "System"
     };
-    document.getElementById("page-title").textContent = titleMap[tab] || "Settings";
-    document.getElementById("settings-heading").textContent = titleMap[tab] || "Settings";
-    setActiveSidebar(tab === "bluetooth" ? "controller" : (tab === "display" ? "audio" : (tab === "system" ? "settings" : tab)));
+    document.getElementById("page-title").textContent = titleMap[tab] || "System";
+    setActiveSidebar(tab);
 
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = (p.id !== "panel-" + tab); });
 
-    const activeBtn = document.querySelector(".tab-btn.active");
-    if (activeBtn) activeBtn.focus();
-    loadActiveTab();
+    const focusEl = document.querySelector("#panel-" + tab + " .focusable");
+    if (focusEl) focusEl.focus();
+    loadActiveTab(tab);
   }
-
-  document.getElementById("btn-back-home").onclick = showHome;
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.onclick = () => openSettingsTab(btn.dataset.tab);
-  });
 
   /* ==================== DIAGNOSTICS ==================== */
   async function loadDiagnostics() {
@@ -702,11 +698,11 @@
 
       if (ctrlPill) {
         if (d.bt_connected_count > 0) {
-          ctrlPill.textContent = "Controller: " + d.bt_connected_count + " connected";
-          ctrlPill.className = "pill pill-ok";
+          ctrlPill.textContent = d.bt_connected_count + " connected";
+          if (ctrlPill.parentElement) ctrlPill.parentElement.className = "st-item is-ok";
         } else {
-          ctrlPill.textContent = "Controller: Not paired";
-          ctrlPill.className = "pill pill-warn";
+          ctrlPill.textContent = "None";
+          if (ctrlPill.parentElement) ctrlPill.parentElement.className = "st-item is-off";
         }
       }
 
@@ -788,7 +784,7 @@
         ver.textContent = "v" + (ext.version || "?");
         left.append(title, ver);
         const badge = document.createElement("span");
-        badge.className = ext.managed ? "pill pill-ok" : "pill";
+        badge.className = ext.managed ? "status-tag ok" : "status-tag";
         badge.textContent = ext.managed ? "Managed" : "Installed";
         row.append(left, badge);
         list.appendChild(row);

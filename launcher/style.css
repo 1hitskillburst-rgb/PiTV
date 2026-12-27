@@ -1,24 +1,24 @@
 :root {
   color-scheme: dark;
-  --bg: #1e0308;
-  --bg-mid: #3a0610;
-  --surface: rgba(34, 6, 12, 0.88);
-  --surface-2: rgba(58, 12, 22, 0.96);
+  --bg: #150206;
+  --surface: rgba(18, 3, 7, 0.56);
+  --surface-strong: rgba(28, 5, 11, 0.78);
+  --line: rgba(255, 255, 255, 0.11);
+  --line-soft: rgba(255, 255, 255, 0.07);
   --text: #ffffff;
-  --muted: #f3c4cb;
-  --accent: #e11d48;
-  --roku-purple: #662d91;
-  --ok: #22c55e;
-  --warn: #f59e0b;
-  --danger: #ef4444;
-  --border: rgba(255, 255, 255, 0.16);
+  --muted: rgba(255, 232, 236, 0.68);
+  --dim: rgba(255, 255, 255, 0.45);
+  --accent: #ffffff;
+  --accent-ink: #1a0308;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
 }
 
 * {
   box-sizing: border-box;
 }
 
-/* Ensure HTML hidden attribute always overrides display:flex / display:grid rules */
 [hidden] {
   display: none !important;
 }
@@ -26,19 +26,20 @@
 html, body {
   margin: 0;
   padding: 0;
+  border: 0;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
   font-family: "DejaVu Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: clamp(14px, 1.12vw, 19px);
-  line-height: 1.32;
+  font-size: clamp(14px, 1.08vw, 18px);
+  line-height: 1.38;
   overflow-x: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
   user-select: none;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Hide bright white TV scrollbars everywhere inside the launcher */
 html::-webkit-scrollbar,
 body::-webkit-scrollbar,
 *::-webkit-scrollbar {
@@ -48,9 +49,9 @@ body::-webkit-scrollbar,
 }
 
 code {
-  background: rgba(255, 255, 255, 0.14);
-  padding: 0.1rem 0.38rem;
-  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.08rem 0.36rem;
+  border-radius: 4px;
   font-size: 0.88em;
 }
 
@@ -77,114 +78,121 @@ code {
   position: relative;
   z-index: 1;
   min-height: 100vh;
-  padding: 2.6vh 3.5vw 2.2vh;
+  padding: 3.2vh 4vw 2.4vh;
   display: flex;
   flex-direction: column;
-  gap: 1.6vh;
+  gap: 2.2vh;
 }
 
-/* Classic TCL · Roku TV Top Header */
+/* ================= Clean Pill-Free Top Header ================= */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 1.2rem;
+  padding-bottom: 1.2vh;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .brand {
   display: flex;
   align-items: baseline;
-  gap: 0.55rem;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .brand-mark {
-  font-size: 1.9rem;
+  font-size: 1.75rem;
   font-weight: 900;
   letter-spacing: -0.04em;
   color: #ffffff;
 }
 
 .brand-sep {
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 1.1rem;
 }
 
 .brand-name {
-  font-size: 1.7rem;
-  font-weight: 800;
+  font-size: 1.55rem;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: #ffffff;
 }
 
 .page-sub {
-  font-size: 1.1rem;
+  font-size: 1.02rem;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--muted);
   margin-left: 0.35rem;
 }
 
-.status-group {
+.status-bar {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  gap: 0.85rem;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
-.pill {
-  background: rgba(0, 0, 0, 0.32);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.9);
-  padding: 0.24rem 0.65rem;
-  border-radius: 999px;
-  font-size: 0.76rem;
-  font-weight: 600;
+.st-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   white-space: nowrap;
 }
 
-.pill-mode {
-  background: rgba(102, 45, 145, 0.7);
-  border-color: rgba(255, 255, 255, 0.35);
+.st-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  opacity: 0.9;
 }
 
-.pill-ok {
-  border-color: rgba(34, 197, 94, 0.7);
-  background: rgba(20, 83, 45, 0.55);
-  color: #dcfce7;
+.st-item.is-ok .st-icon,
+.st-item.is-ok {
+  color: #ffffff;
 }
 
-.pill-warn {
-  border-color: rgba(245, 158, 11, 0.8);
-  background: rgba(120, 53, 15, 0.6);
-  color: #fef3c7;
+.st-item.is-off {
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.st-div {
+  width: 1px;
+  height: 1.05rem;
+  background: rgba(255, 255, 255, 0.24);
+  flex: 0 0 auto;
 }
 
 .clock {
-  font-size: 1.45rem;
-  font-weight: 500;
-  min-width: 3.8rem;
-  text-align: right;
-  margin-left: 0.3rem;
+  font-size: 1.18rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  white-space: nowrap;
 }
 
-/* Global inline alert banner */
+/* Inline alert (hidden by default via [hidden]) */
 .alert-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.6rem 1rem;
+  padding: 0.65rem 1rem;
   border-radius: 8px;
-  background: rgba(127, 29, 29, 0.78);
-  border: 2px solid #fca5a5;
+  background: rgba(127, 29, 29, 0.72);
+  border-left: 4px solid var(--danger);
   color: #ffffff;
   font-size: 0.88rem;
 }
 
-/* Classic Roku 2-column Body: Wide Text Menu Left + Recommended/Apps Right */
+/* ================= Single Unified Sidebar + Main Body ================= */
 .roku-body {
   display: grid;
-  grid-template-columns: clamp(210px, 21vw, 290px) minmax(0, 1fr);
+  grid-template-columns: clamp(190px, 17vw, 250px) minmax(0, 1fr);
   gap: 3vw;
   align-items: start;
   flex: 1;
@@ -193,8 +201,8 @@ code {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.18rem;
-  padding-top: 1.5rem;
+  gap: 0.14rem;
+  padding-top: 0.8rem;
 }
 
 .side-item {
@@ -202,77 +210,75 @@ code {
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 4px;
-  padding: 0.56rem 1rem;
-  font-size: 1.18rem;
+  border-radius: 5px;
+  padding: 0.55rem 0.95rem;
+  font-size: 1.08rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.76);
   cursor: pointer;
-  transition: background 0.1s ease-out, color 0.1s ease-out, transform 0.1s ease-out;
+  transition: background 0.12s ease-out, color 0.12s ease-out, transform 0.12s ease-out;
 }
 
 .side-item.active {
   color: #ffffff;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.13);
 }
 
-/* Classic Roku solid WHITE rectangular selection bar for sidebar! */
 .side-item:focus,
 .side-item:focus-visible,
 .side-item:hover {
   outline: none;
   background: #ffffff;
-  color: #1f0409;
+  color: var(--accent-ink);
   font-weight: 800;
-  transform: scale(1.02);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(4px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
 }
 
-/* Right main area */
+/* ================= Home View ================= */
 .home-section {
-  margin-bottom: 1.05rem;
+  margin-bottom: 1.3rem;
 }
 
 .section-label {
-  font-size: 0.92rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.86);
-  margin-bottom: 0.5rem;
-  letter-spacing: 0.01em;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+  margin-bottom: 0.65rem;
 }
 
-/* Top Recommended horizontal banner cards */
+/* Cohesive dark-ruby glass Quick Actions row */
 .rec-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: 0.95rem;
 }
 
 .rec-card {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.68rem 0.9rem;
-  min-height: 74px;
-  border-radius: 6px;
-  border: 3px solid transparent;
+  gap: 0.9rem;
+  padding: 0.85rem 1.05rem;
+  min-height: 78px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(18, 3, 7, 0.48) 100%);
   color: #ffffff;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, border-color 0.12s ease-out;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, border-color 0.12s ease-out, background 0.12s ease-out;
 }
-
-.rec-purple { background: linear-gradient(135deg, #5b21b6 0%, #3b0764 100%); }
-.rec-slate  { background: linear-gradient(135deg, #1f2937 0%, #0f172a 100%); }
-.rec-gold   { background: linear-gradient(135deg, #9a3412 0%, #431407 100%); }
 
 .rec-art {
   flex: 0 0 auto;
-  width: 56px;
-  height: 38px;
+  width: 48px;
+  height: 32px;
   color: #ffffff;
+  opacity: 0.92;
 }
 
 .rec-art svg {
@@ -282,18 +288,18 @@ code {
 }
 
 .rec-title {
-  font-size: 0.92rem;
-  font-weight: 800;
+  font-size: 0.98rem;
+  font-weight: 700;
   line-height: 1.2;
 }
 
 .rec-sub {
-  font-size: 0.74rem;
-  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.78rem;
+  color: var(--muted);
   margin-top: 0.18rem;
 }
 
-/* Iconic 4-column Roku TV Apps Grid */
+/* 4-column Roku TV Apps Grid */
 .apps-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -305,15 +311,15 @@ code {
   aspect-ratio: 16 / 10;
   width: 100%;
   border: 3px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  background: #1f0a12;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  background: #1c050c;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
   transition: transform 0.12s ease-out, border-color 0.12s ease-out, box-shadow 0.12s ease-out;
 }
 
@@ -323,7 +329,7 @@ code {
   display: block;
 }
 
-/* Signature Roku crisp white tile focus ring */
+/* Signature crisp white focus ring across interactive elements */
 .app-tile:focus,
 .app-tile:focus-visible,
 .app-tile:hover,
@@ -332,251 +338,240 @@ code {
 .rec-card:hover,
 .btn:focus,
 .btn:focus-visible,
-.tab-btn:focus,
-.tab-btn:focus-visible,
 .input:focus {
   outline: none;
-  transform: scale(1.045);
+  transform: scale(1.035);
   border-color: #ffffff;
-  box-shadow: 0 0 0 3px #ffffff, 0 14px 34px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 0 2px #ffffff, 0 14px 32px rgba(0, 0, 0, 0.58);
   z-index: 4;
 }
 
-/* Subtle bottom remote hints + health dot */
+/* Quiet bottom remote legend */
 .bottom-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding-top: 0.4rem;
-  font-size: 0.76rem;
-  color: rgba(255, 255, 255, 0.72);
+  padding-top: 0.5rem;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.56);
 }
 
 .remote-hints {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem 0.95rem;
+  gap: 0.45rem 1rem;
 }
 
-.remote-hints strong {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-  padding: 0.08rem 0.38rem;
+.remote-hints kbd {
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.12);
+  padding: 0.08rem 0.42rem;
   border-radius: 4px;
-  margin-right: 0.2rem;
+  margin-right: 0.22rem;
 }
 
 .health-inline {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.45rem;
 }
 
 .health-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex: 0 0 auto;
 }
 
-.health-dot.ok   { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-.health-dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
-.health-dot.err  { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.health-dot.ok   { background: var(--ok); }
+.health-dot.warn { background: var(--warn); }
+.health-dot.err  { background: var(--danger); }
 
-/* Buttons & Settings Panels */
-.btn {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-radius: 6px;
-  padding: 0.56rem 1rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.1s ease-out, border-color 0.1s ease-out, box-shadow 0.1s ease-out;
+/* ================= Unified Settings Pages (No Double Sidebar!) ================= */
+.settings-surface {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.65rem 1.9rem;
+  min-height: 62vh;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34);
 }
 
-.btn-sm      { padding: 0.34rem 0.72rem; font-size: 0.8rem; }
-.btn-primary { background: var(--roku-purple); border-color: rgba(255, 255, 255, 0.45); }
-.btn-warn    { background: #92400e; border-color: var(--warn); }
-.btn-danger  { background: #991b1b; border-color: #fca5a5; }
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  padding-bottom: 1.1rem;
+  margin-bottom: 1.2rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.panel-sub {
+  margin: 0.28rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.sub-heading {
+  margin: 1.4rem 0 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.status-tag {
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.status-tag.ok {
+  color: var(--ok);
+}
+
+/* Refined Buttons (Cohesive Ruby/White Palette) */
+.btn {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 7px;
+  padding: 0.54rem 1.05rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s ease-out, border-color 0.1s ease-out, background 0.1s ease-out, box-shadow 0.1s ease-out;
+}
+
+.btn-sm {
+  padding: 0.36rem 0.78rem;
+  font-size: 0.82rem;
+}
+
+.btn-primary {
+  background: #ffffff;
+  color: var(--accent-ink);
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.btn-warn {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fef3c7;
+}
+
+.btn-danger {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fee2e2;
+}
 
 .btn-row {
   display: flex;
-  gap: 0.65rem;
+  gap: 0.6rem;
   flex-wrap: wrap;
 }
 
-.settings-header {
-  display: flex;
-  align-items: center;
-  gap: 1.1rem;
-  margin-bottom: 1rem;
-}
-
-.settings-header h1 {
-  margin: 0;
-  font-size: 1.45rem;
-}
-
-.settings-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 1.2rem;
-  align-items: start;
-}
-
-.settings-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.tab-btn {
-  text-align: left;
-  background: var(--surface);
-  color: rgba(255, 255, 255, 0.84);
-  border: 2px solid var(--border);
-  border-radius: 6px;
-  padding: 0.68rem 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 0.1s ease-out, border-color 0.1s ease-out;
-}
-
-.tab-btn.active {
-  background: #ffffff;
-  color: #1f0409;
-  font-weight: 800;
-  border-color: #ffffff;
-}
-
-.settings-panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 1.3rem;
-  min-height: 55vh;
-}
-
-.panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.85rem;
-}
-
-.panel-bar h2 { margin: 0; font-size: 1.2rem; }
-.hint { margin: 0.25rem 0; color: var(--muted); font-size: 0.82rem; }
-
-/* 4-step Xbox Controller Pairing Guide */
+/* Sleek 4-Step Xbox Pairing Cards */
 .pair-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0.85rem 0 1rem;
-}
-
-@media (max-width: 1280px) {
-  .pair-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  gap: 0.85rem;
+  margin-bottom: 1rem;
 }
 
 .pair-step {
-  position: relative;
-  background: rgba(0, 0, 0, 0.35);
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  padding: 0.85rem 0.8rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 1rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 0.76rem;
-  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
-.pair-step.highlight-step {
-  border-color: #f43f5e;
-  background: rgba(159, 18, 57, 0.38);
+.pair-step-key {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
-.step-num {
-  position: absolute;
-  top: 0.45rem;
-  right: 0.55rem;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #ffffff;
-  color: #2b060d;
+.step-idx {
   font-size: 0.72rem;
-  font-weight: 900;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.48);
 }
 
-.step-icon { width: 30px; height: 30px; color: #fff; }
-.step-icon svg { width: 100%; height: 100%; }
-.pair-step strong { color: #fff; font-size: 0.84rem; }
+.pair-step strong {
+  color: #ffffff;
+  font-size: 0.96rem;
+}
+
+.pair-step b {
+  color: #ffffff;
+}
 
 .pair-progress {
-  margin: 0.75rem 0;
-  padding: 0.85rem 1rem;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  margin: 0.9rem 0;
+  padding: 0.95rem 1.1rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--line);
 }
 
 .pair-progress-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
 }
 
 .progress-track {
   width: 100%;
-  height: 10px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.45rem;
 }
 
 .progress-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #662d91, #e11d48, #f59e0b);
+  background: #ffffff;
   transition: width 0.3s ease-out;
 }
 
-.tip-box {
-  margin: 0.8rem 0;
-  padding: 0.7rem 0.95rem;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.35);
-  border-left: 4px solid var(--warn);
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.tip-box ul { margin: 0.35rem 0 0; padding-left: 1.2rem; }
-.tip-box li { margin: 0.2rem 0; }
-
-/* Lists & Forms */
+/* Hairline Horizontal Lists (no heavy nested boxes!) */
 .list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.65rem;
 }
 
 .list-row {
@@ -584,24 +579,53 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.72rem 0.95rem;
-  background: rgba(0, 0, 0, 0.34);
-  border: 2px solid var(--border);
-  border-radius: 6px;
-  font-size: 0.9rem;
+  padding: 0.82rem 0.4rem;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 0.94rem;
+  color: rgba(255, 255, 255, 0.92);
 }
 
-.diag-ok   { border-color: rgba(34, 197, 94, 0.6); }
-.diag-fail { border-color: rgba(248, 113, 113, 0.85); background: rgba(127, 29, 29, 0.42); }
+.list-row:last-child {
+  border-bottom: 0;
+}
 
+.list-row.diag-ok strong {
+  color: #ffffff;
+}
+
+.list-row.diag-ok span {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.list-row.diag-fail {
+  color: #fecaca;
+}
+
+.list-row.diag-fail span {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Clean Inputs & Forms */
 .input {
-  background: rgba(0, 0, 0, 0.5);
-  color: var(--text);
-  border: 2px solid var(--border);
-  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.36);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
   padding: 0.58rem 0.85rem;
   font-size: 0.9rem;
-  min-width: 200px;
+  min-width: 220px;
+}
+
+.input-sm {
+  min-width: 110px;
+  max-width: 130px;
+}
+
+.form-label {
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .inline-form,
@@ -610,7 +634,7 @@ code {
   align-items: center;
   gap: 0.65rem;
   flex-wrap: wrap;
-  margin: 0.7rem 0;
+  margin: 0.6rem 0 0.8rem;
 }
 
 .vol-row,
@@ -618,12 +642,12 @@ code {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: 0.85rem 0;
+  margin: 0.8rem 0;
 }
 
 .vol-readout {
-  font-size: 1.35rem;
-  font-weight: 800;
+  font-size: 1.45rem;
+  font-weight: 700;
   min-width: 4.5rem;
   text-align: center;
 }
@@ -633,14 +657,14 @@ code {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 0.8rem;
-  margin-top: 0.85rem;
+  margin-top: 0.5rem;
 }
 
 .msg {
-  margin: 0.5rem 0;
+  margin: 0.45rem 0;
   color: #fde68a;
-  font-size: 0.88rem;
-  min-height: 1.2em;
+  font-size: 0.86rem;
+  min-height: 1.1em;
 }
 
 /* Quick Overlay Window */
@@ -650,34 +674,55 @@ code {
   align-items: center;
   justify-content: center;
   padding: 3vh 3vw;
-  background: rgba(24, 3, 7, 0.96);
+  background: rgba(16, 2, 5, 0.96);
 }
 
 .overlay-card {
-  width: min(760px, 94vw);
-  background: linear-gradient(155deg, #4b0915 0%, #1d0308 100%);
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-radius: 12px;
-  padding: 1.5rem;
+  width: min(740px, 94vw);
+  background: linear-gradient(155deg, #420813 0%, #190207 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  padding: 1.65rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  gap: 1.05rem;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
 }
 
 .overlay-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line-soft);
 }
 
-.ov-close { margin-top: 0.35rem; }
+.ov-close {
+  margin-top: 0.25rem;
+}
 
-@media (max-width: 1020px) {
-  .roku-body { grid-template-columns: 1fr; }
-  .sidebar { flex-direction: row; flex-wrap: wrap; padding-top: 0; }
-  .side-item { width: auto; }
-  .apps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rec-row { grid-template-columns: 1fr; }
-  .pair-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1200px) {
+  .pair-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .roku-body {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding-top: 0;
+  }
+  .side-item {
+    width: auto;
+  }
+  .apps-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rec-row {
+    grid-template-columns: 1fr;
+  }
 }
