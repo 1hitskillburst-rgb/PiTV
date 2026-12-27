@@ -585,11 +585,10 @@
       btn.setAttribute("aria-label", t.name);
       btn.innerHTML = buildAppTileSvg(t);
       btn.onclick = () => {
+        /* Navigate in the SAME tab so closing/going Home immediately stops
+         * audio/video playback and frees RAM (zero background tabs). */
         setMode("pointer");
-        const w = window.open(t.url, "_blank", "noopener");
-        if (!w) {
-          window.location.href = t.url;
-        }
+        window.location.href = t.url;
       };
       grid.appendChild(btn);
     });
@@ -796,7 +795,7 @@
   document.getElementById("btn-ext-refresh").onclick = loadExtensions;
   document.getElementById("btn-ext-store").onclick = () => {
     setMode("pointer");
-    window.open("https://chromewebstore.google.com/category/extensions", "_blank", "noopener");
+    window.location.href = "https://chromewebstore.google.com/category/extensions";
   };
 
   /* ==================== BLUETOOTH & LIVE PAIRING PROGRESS ==================== */

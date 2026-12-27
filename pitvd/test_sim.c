@@ -183,8 +183,8 @@ static void test_state_machine(void)
     assert(has_ev(&log, EV_KEY, KEY_LEFTCTRL, 1) && has_ev(&log, EV_KEY, KEY_R, 1));
 
     pitvd_handle_button(&st, c, KEY_HOMEPAGE, 1, 200);
-    pitvd_handle_button(&st, c, KEY_HOMEPAGE, 0, 300); /* short tap -> Super+G */
-    assert(has_ev(&log, EV_KEY, KEY_LEFTMETA, 1) && has_ev(&log, EV_KEY, KEY_G, 1));
+    pitvd_handle_button(&st, c, KEY_HOMEPAGE, 0, 300); /* short tap -> Alt+Home */
+    assert(has_ev(&log, EV_KEY, KEY_LEFTALT, 1) && has_ev(&log, EV_KEY, KEY_HOME, 1));
 
     pitvd_handle_button(&st, c, KEY_HOMEPAGE, 1, 1000);
     pitvd_step_ticks(&st, 1, 4100); /* >= 3000 ms -> Super+P */

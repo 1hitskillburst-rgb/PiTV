@@ -227,12 +227,12 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
         }
         break;
 
-    case BTN_START: /* Menu -> Return to PiTV Home tab (Ctrl+1) or LB+Menu to close tab (Ctrl+W) */
+    case BTN_START: /* Menu -> Return straight Home (Alt+Home) or LB+Menu to close popup tab (Ctrl+W) */
         if (down) {
             if (c->lb_held) {
                 uinput_tap_combo(&st->uinput, KEY_LEFTCTRL, KEY_W);
             } else {
-                uinput_tap_combo(&st->uinput, KEY_LEFTCTRL, KEY_1);
+                uinput_tap_combo(&st->uinput, KEY_LEFTALT, KEY_HOME);
             }
         }
         break;
@@ -262,8 +262,8 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
             }
         } else {
             if (c->guide_held && !c->guide_long_fired) {
-                /* Short tap -> Toggle PiTV Overlay (labwc Super+G) */
-                uinput_tap_combo(&st->uinput, KEY_LEFTMETA, KEY_G);
+                /* Short tap -> Go straight to PiTV Home (destroys current app tab/audio) */
+                uinput_tap_combo(&st->uinput, KEY_LEFTALT, KEY_HOME);
             }
             c->guide_held = false;
             c->guide_long_fired = false;
