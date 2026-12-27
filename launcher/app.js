@@ -34,6 +34,16 @@
     const key = ((t.name || "") + " " + (t.url || "")).toLowerCase();
     const gid = "pitvG" + (++svgSeq);
 
+    if (key.indexOf("web browser") !== -1 || key.indexOf("google.com") !== -1) {
+      return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs>' +
+        '<rect width="320" height="200" fill="url(#' + gid + ')"/>' +
+        '<circle cx="160" cy="82" r="42" fill="none" stroke="#ffffff" stroke-width="6"/>' +
+        '<ellipse cx="160" cy="82" rx="19" ry="42" fill="none" stroke="#ffffff" stroke-width="4.5"/>' +
+        '<path d="M120,69 H200 M120,95 H200" stroke="#ffffff" stroke-width="4.5"/>' +
+        '<text x="160" y="164" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="800" font-size="25" fill="#ffffff">Web Browser</text>' +
+        '</svg>';
+    }
     if (key.indexOf("youtube.com/tv") !== -1 || key.indexOf("youtube tv") !== -1) {
       return '<svg class="tile-art" viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">' +
         '<rect width="320" height="200" fill="#ffffff"/>' +

@@ -10,9 +10,11 @@
   </placement>
 
   <windowRules>
-    <!-- Do NOT add a Maximize action here: it conflicts with Brave's
-         fullscreen flag on labwc and leaves a window border/chrome. -->
-    <windowRule identifier="brave-browser" serverDecoration="no" />
+    <!-- Brave runs maximized (not fullscreen) so wvkbd-mobintl (top layer)
+         always renders ABOVE Brave instead of hiding behind it on labwc. -->
+    <windowRule identifier="brave-browser" serverDecoration="no">
+      <action name="Maximize" />
+    </windowRule>
     <windowRule title="*PiTV Overlay*" serverDecoration="no" />
   </windowRules>
 

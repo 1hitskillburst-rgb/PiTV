@@ -55,9 +55,11 @@ fi
 # Note:
 # - --enable-zero-copy is omitted (VideoCore VII crashes/invisible cursor planes).
 # - --disable-features=Vulkan avoids Ozone-Wayland Vulkan init errors.
-# - --start-fullscreen keeps tabs, address bar, and extension icons reachable
-#   by moving the cursor to the top edge (zero border via labwc decoration=none,
-#   themerc-override border.width=0, and 1.0 scale).
+# - --start-maximized (paired with labwc decoration=none + border.width=0) is used
+#   instead of --start-fullscreen/--kiosk because Debian's wvkbd 0.15 maps to the
+#   Wayland 'top' layer, which renders BEHIND fullscreen windows in labwc.
+#   Maximized keeps Brave edge-to-edge, keeps tabs/extensions visible, AND lets
+#   wvkbd-mobintl pop up in front of Brave every time.
 # - --force-device-scale-factor is only applied when PITV_SCALE_FACTOR != 1/1.0
 #   (fractional values like 1.25 on 1360x768 cause .4px Wayland edge seams).
 SCALE_FLAG=""
@@ -76,7 +78,7 @@ while :; do
         --ozone-platform=wayland \
         --disable-features=Vulkan \
         --force-dark-mode \
-        --start-fullscreen \
+        --start-maximized \
         --noerrdialogs \
         --disable-infobars \
         --no-first-run \

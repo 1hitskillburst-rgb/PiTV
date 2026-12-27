@@ -1,4 +1,5 @@
 [
+  { "name": "Web Browser", "url": "https://www.google.com", "color": "#2563eb", "badge": "WEB" },
   { "name": "YouTube", "url": "https://www.youtube.com", "color": "#dc2626", "badge": "YT" },
   { "name": "Twitch", "url": "https://www.twitch.tv", "color": "#7c3aed", "badge": "TW" },
   { "name": "Plex", "url": "https://app.plex.tv", "color": "#d97706", "badge": "PX" },
