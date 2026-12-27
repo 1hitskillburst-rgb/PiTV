@@ -519,6 +519,7 @@ bool ctl_parse_bt_info_battery(const char *info_out, int *pct_out)
             *pct_out = (int)v;
             return true;
         }
+        return false;
     }
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         char *end = NULL;
@@ -527,10 +528,12 @@ bool ctl_parse_bt_info_battery(const char *info_out, int *pct_out)
             *pct_out = (int)v;
             return true;
         }
+        return false;
     }
     char *end = NULL;
     long v = strtol(p, &end, 10);
-    if (end != p && v >= 0 && v <= 100) {
+    if (end != p && (*end == '\0' || *end == '\n' || *end == '\r' || *end == ' ' || *end == '\t' || *end == '%') &&
+        v >= 0 && v <= 100) {
         *pct_out = (int)v;
         return true;
     }
