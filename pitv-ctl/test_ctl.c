@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void test_helpers(void)
@@ -76,6 +77,76 @@ static void test_helpers(void)
     assert(is_valid_host_hdr("localhost:8787", 8787));
     assert(!is_valid_host_hdr("evil.com:8787", 8787));
 
+    /* Controller battery BlueZ GATT info parser */
+    int bat = -1;
+    assert(ctl_parse_bt_info_battery("Device 68:6C:E6:9C:E1:75\n\tBattery Percentage: 0x4b (75)\n", &bat) && bat == 75);
+    assert(ctl_parse_bt_info_battery("Battery Percentage: 0x64 (100)", &bat) && bat == 100);
+    assert(ctl_parse_bt_info_battery("Battery Percentage: 0x1e\n", &bat) && bat == 30);
+    assert(!ctl_parse_bt_info_battery("Device 68:6C:E6:9C:E1:75\n\tConnected: yes\n", &bat));
+    assert(!ctl_parse_bt_info_battery("Battery Percentage: 0x96 (150)\n", &bat));
+
+    /* Controller battery capacity_level mapping */
+    assert(ctl_parse_capacity_level("Full\n") == 100);
+    assert(ctl_parse_capacity_level("High") == 80);
+    assert(ctl_parse_capacity_level("Normal") == 50);
+    assert(ctl_parse_capacity_level("Low") == 20);
+    assert(ctl_parse_capacity_level("Critical") == 5);
+    assert(ctl_parse_capacity_level("Unknown") == -1);
+
+    /* Controller battery sysfs directory scanner */
+    char ps_root[128], ps_sys[192], ps_ctrl[192], ps_file[256];
+    snprintf(ps_root, sizeof(ps_root), "/tmp/pitv-test-ps-%ld", (long)getpid());
+    snprintf(ps_sys, sizeof(ps_sys), "%s/BAT0", ps_root);
+    snprintf(ps_ctrl, sizeof(ps_ctrl), "%s/hid-68:6c:e6:9c:e1:75-battery", ps_root);
+    assert(mkdir(ps_root, 0700) == 0);
+    assert(mkdir(ps_sys, 0700) == 0);
+    assert(mkdir(ps_ctrl, 0700) == 0);
+
+    FILE *bf;
+    snprintf(ps_file, sizeof(ps_file), "%s/type", ps_sys);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Battery\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/scope", ps_sys);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("System\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity", ps_sys);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("99\n", bf); fclose(bf);
+
+    bool chg = false;
+    char st_buf[64] = {0};
+    assert(!ctl_read_battery_from_dir(ps_root, &bat, &chg, st_buf, sizeof(st_buf)));
+
+    snprintf(ps_file, sizeof(ps_file), "%s/type", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Battery\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/scope", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Device\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("63\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/status", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Charging\n", bf); fclose(bf);
+
+    assert(ctl_read_battery_from_dir(ps_root, &bat, &chg, st_buf, sizeof(st_buf)));
+    assert(bat == 63 && chg == true && strcmp(st_buf, "Charging") == 0);
+
+    /* Fallback to capacity_level when capacity is absent */
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity", ps_ctrl);
+    (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity_level", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Low\n", bf); fclose(bf);
+    snprintf(ps_file, sizeof(ps_file), "%s/status", ps_ctrl);
+    bf = fopen(ps_file, "w"); assert(bf); fputs("Discharging\n", bf); fclose(bf);
+    assert(ctl_read_battery_from_dir(ps_root, &bat, &chg, st_buf, sizeof(st_buf)));
+    assert(bat == 20 && chg == false && strcmp(st_buf, "Discharging") == 0);
+
+    snprintf(ps_file, sizeof(ps_file), "%s/type", ps_sys); (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/scope", ps_sys); (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity", ps_sys); (void)unlink(ps_file);
+    (void)rmdir(ps_sys);
+    snprintf(ps_file, sizeof(ps_file), "%s/type", ps_ctrl); (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/scope", ps_ctrl); (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/capacity_level", ps_ctrl); (void)unlink(ps_file);
+    snprintf(ps_file, sizeof(ps_file), "%s/status", ps_ctrl); (void)unlink(ps_file);
+    (void)rmdir(ps_ctrl);
+    (void)rmdir(ps_root);
+
     printf("[PASS] pitv-ctl helper & parser unit tests\n");
 }
 
@@ -114,9 +185,11 @@ static void *srv_thread(void *arg)
 
 static void test_http_integration(void)
 {
-    char tiles_path[128], tok_path[128];
+    char tiles_path[128], tok_path[128], home_wifi_path[128];
     snprintf(tiles_path, sizeof(tiles_path), "/tmp/pitv-test-tiles-%ld.json", (long)getpid());
     snprintf(tok_path, sizeof(tok_path), "/tmp/pitv-test-tok-%ld", (long)getpid());
+    snprintf(home_wifi_path, sizeof(home_wifi_path), "/tmp/pitv-test-home-wifi-%ld", (long)getpid());
+    (void)unlink(home_wifi_path);
 
     FILE *fp = fopen(tiles_path, "w");
     assert(fp);
@@ -134,6 +207,7 @@ static void test_http_integration(void)
         .tiles_path = tiles_path,
         .token_path = tok_path,
         .pitvd_sock = "/tmp/nonexistent-pitvd.sock",
+        .home_wifi_path = home_wifi_path,
         .token = {0}
     };
     assert(ctl_load_token(&cfg) == 0);
@@ -201,10 +275,60 @@ static void test_http_integration(void)
     assert(strstr(resp, "303 See Other") != NULL);
     assert(strstr(resp, "Set-Cookie: pitv_auth=secret_test_token_12345; HttpOnly; SameSite=Lax") != NULL);
 
+    /* 7. Wi-Fi home network bookmark lifecycle */
+    snprintf(req, sizeof(req),
+             "GET /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"\"") != NULL);
+
+    const char *bm_bad = "{\"ssid\":\"-bad\"}";
+    snprintf(req, sizeof(req),
+             "POST /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n"
+             "Content-Length: %zu\r\n\r\n%s", port, strlen(bm_bad), bm_bad);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") != NULL);
+
+    const char *bm_set = "{\"ssid\":\"MyHomeWiFi\"}";
+    snprintf(req, sizeof(req),
+             "POST /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n"
+             "Content-Length: %zu\r\n\r\n%s", port, strlen(bm_set), bm_set);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"MyHomeWiFi\"") != NULL);
+
+    snprintf(req, sizeof(req),
+             "GET /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"MyHomeWiFi\"") != NULL);
+
+    const char *bm_clr = "{\"ssid\":\"\"}";
+    snprintf(req, sizeof(req),
+             "POST /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n"
+             "Content-Length: %zu\r\n\r\n%s", port, strlen(bm_clr), bm_clr);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"\"") != NULL);
+
+    snprintf(req, sizeof(req),
+             "GET /api/wifi/bookmark HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"\"") != NULL);
+
     ctl_server_stop(&srv);
     pthread_join(th, NULL);
     (void)unlink(tiles_path);
     (void)unlink(tok_path);
+    (void)unlink(home_wifi_path);
 
     printf("[PASS] pitv-ctl HTTP server concurrency & security tests\n");
 }

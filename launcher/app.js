@@ -444,9 +444,59 @@
         net.textContent = isOnline ? "✓" : "Offline";
         if (net.parentElement) net.parentElement.className = "st-item " + (isOnline ? "is-ok" : "is-off");
       }
+      const batWrap = document.getElementById("status-ctrl-bat-wrap");
+      const batVal = document.getElementById("status-ctrl-bat");
+      const batFill = document.getElementById("status-bat-fill");
+      const batBolt = document.getElementById("status-bat-bolt");
+      const hasBat = typeof s.controller_battery === "number" && s.controller_battery >= 0;
+      if (batWrap && batVal) {
+        if (hasBat) {
+          const pct = Math.max(0, Math.min(100, Math.round(s.controller_battery)));
+          const charging = Boolean(s.controller_battery_charging);
+          const batStatus = s.controller_battery_status || (charging ? "Charging" : "Discharging");
+          batVal.textContent = pct + "%";
+          batWrap.title = "Controller Battery: " + pct + "% (" + batStatus + ")";
+          if (charging) {
+            batWrap.className = "st-item is-charging";
+          } else if (pct <= 20) {
+            batWrap.className = "st-item is-low";
+          } else if (pct <= 40) {
+            batWrap.className = "st-item is-warn";
+          } else {
+            batWrap.className = "st-item is-ok";
+          }
+          if (batFill) {
+            batFill.setAttribute("width", String(Math.round((pct / 100) * 13)));
+            batFill.hidden = charging;
+          }
+          if (batBolt) {
+            batBolt.hidden = !charging;
+          }
+          const ctrlEl = document.getElementById("status-ctrl");
+          if (ctrlEl && (ctrlEl.textContent === "--" || ctrlEl.textContent === "None")) {
+            ctrlEl.textContent = "Connected";
+            if (ctrlEl.parentElement) ctrlEl.parentElement.className = "st-item is-ok";
+          }
+        } else {
+          batVal.textContent = "--";
+          batWrap.className = "st-item is-off";
+          batWrap.title = "Controller Battery: Unavailable";
+          if (batFill) {
+            batFill.setAttribute("width", "0");
+            batFill.hidden = false;
+          }
+          if (batBolt) {
+            batBolt.hidden = true;
+          }
+        }
+      }
       if (vol) vol.textContent = s.muted ? "Muted" : currentVol + "%";
       if (tmp) tmp.textContent = tempStr;
-      if (ovSt) ovSt.textContent = tempStr + (isOnline ? " | Wi-Fi" : " | Offline");
+      if (ovSt) {
+        let ovText = tempStr + (isOnline ? " | Wi-Fi" : " | Offline");
+        if (hasBat) ovText += " | Pad " + Math.round(s.controller_battery) + "%";
+        ovSt.textContent = ovText;
+      }
       if (ovVol) ovVol.textContent = s.muted ? "Muted" : currentVol + "%";
       if (setVol) setVol.textContent = s.muted ? "Muted" : currentVol + "%";
     } catch (err) {
@@ -730,12 +780,19 @@
       }
 
       if (list) {
+        const hasDiagBat = typeof d.controller_battery === "number" && d.controller_battery >= 0;
+        const diagBatPct = hasDiagBat ? Math.round(d.controller_battery) : -1;
+        const diagBatOk = hasDiagBat ? (Boolean(d.controller_battery_charging) || diagBatPct > 20) : false;
+        const diagBatVal = hasDiagBat
+          ? diagBatPct + "%" + (d.controller_battery_status ? " (" + d.controller_battery_status + ")" : "")
+          : "Not reported";
         const rows = [
           { ok: d.pitvd_state === "active", title: "Controller Daemon (pitvd)", val: d.pitvd_state },
           { ok: d.pitvd_sock_ok, title: "Mode Control Socket (/run/pitv/pitvd.sock)", val: d.pitvd_sock_ok ? "Present" : "Missing" },
           { ok: d.uinput_exists, title: "Virtual Mouse/Keyboard (/dev/uinput)", val: d.uinput_exists ? "Mode " + d.uinput_mode : "Missing (modprobe uinput)" },
           { ok: btOk, title: "Bluetooth Radio", val: d.bt_blocked ? "Soft/Hard BLOCKED (rfkill)" : (d.bt_powered ? "Powered ON" : "Powered OFF") },
           { ok: d.bt_connected_count > 0, title: "Connected Bluetooth Devices", val: String(d.bt_connected_count) },
+          { ok: diagBatOk, title: "Controller Battery", val: diagBatVal },
           { ok: Boolean(d.wayland_display), title: "Wayland Display (labwc)", val: d.wayland_display || "Not detected" }
         ];
         list.innerHTML = "";
@@ -935,23 +992,121 @@
 
   /* ==================== WI-FI ==================== */
   let selectedSsid = "";
+  let bookmarkedSsid = "";
+
+  function makeBookmarkBtn(isBookmarked, onClick) {
+    const btn = document.createElement("button");
+    btn.className = "btn btn-sm btn-bookmark focusable" + (isBookmarked ? " active" : "");
+    btn.title = isBookmarked ? "Remove home network bookmark" : "Bookmark as home network";
+    btn.innerHTML = isBookmarked
+      ? '<svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+      : '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+    const txt = document.createElement("span");
+    txt.textContent = isBookmarked ? "Bookmarked" : "Bookmark";
+    btn.appendChild(txt);
+    btn.onclick = onClick;
+    return btn;
+  }
+
+  async function setWifiBookmark(ssid, msgEl) {
+    try {
+      const r = await api("/api/wifi/bookmark", {
+        method: "POST",
+        body: JSON.stringify({ ssid })
+      });
+      bookmarkedSsid = (r && typeof r.ssid === "string") ? r.ssid : "";
+      if (msgEl) {
+        msgEl.textContent = bookmarkedSsid
+          ? "Bookmarked " + bookmarkedSsid + " as home network."
+          : "Removed home network bookmark.";
+      }
+      loadWifi();
+    } catch (e) {
+      if (msgEl) msgEl.textContent = "Could not update bookmark: " + e.message;
+    }
+  }
+
+  function renderWifiHomeBox(nets, msgEl) {
+    const box = document.getElementById("wifi-home-box");
+    const ssidEl = document.getElementById("wifi-home-ssid");
+    const stateEl = document.getElementById("wifi-home-state");
+    const connBtn = document.getElementById("btn-wifi-home-connect");
+    const clearBtn = document.getElementById("btn-wifi-home-clear");
+    if (!box || !ssidEl || !stateEl || !connBtn || !clearBtn) return;
+
+    if (!bookmarkedSsid) {
+      box.hidden = true;
+      return;
+    }
+
+    box.hidden = false;
+    ssidEl.textContent = bookmarkedSsid;
+    const match = Array.isArray(nets) ? nets.find((x) => x && x.ssid === bookmarkedSsid) : null;
+    if (match && match.active) {
+      stateEl.textContent = "• Connected";
+      connBtn.hidden = true;
+    } else if (match) {
+      stateEl.textContent = "• In range (" + match.signal + "%)";
+      connBtn.hidden = false;
+      connBtn.onclick = async () => {
+        if (match.saved) {
+          if (msgEl) msgEl.textContent = "Connecting to home network " + match.ssid + "...";
+          try {
+            const r = await api("/api/wifi/connect", {
+              method: "POST",
+              body: JSON.stringify({ ssid: match.ssid, password: "" })
+            });
+            if (msgEl) msgEl.textContent = r.ok ? "Connected to " + match.ssid : (r.message || "Connection failed");
+            loadWifi();
+            refreshStatus();
+          } catch (e) {
+            if (msgEl) msgEl.textContent = "Connection failed: " + e.message;
+          }
+        } else {
+          selectedSsid = match.ssid;
+          document.getElementById("wifi-target-label").textContent = "Connect to " + match.ssid + ":";
+          document.getElementById("wifi-pass").value = "";
+          document.getElementById("wifi-form").hidden = false;
+          document.getElementById("wifi-pass").focus();
+        }
+      };
+    } else {
+      stateEl.textContent = "• Not in range";
+      connBtn.hidden = true;
+    }
+    clearBtn.onclick = () => setWifiBookmark("", msgEl);
+  }
+
   async function loadWifi() {
     const list = document.getElementById("wifi-list");
     const msg = document.getElementById("wifi-msg");
     list.innerHTML = "<div class='hint'>Scanning...</div>";
     try {
-      const nets = await api("/api/wifi");
+      const [nets, bm] = await Promise.all([
+        api("/api/wifi"),
+        api("/api/wifi/bookmark").catch(() => ({ ssid: "" }))
+      ]);
+      bookmarkedSsid = (bm && typeof bm.ssid === "string") ? bm.ssid : "";
+      renderWifiHomeBox(nets, msg);
       list.innerHTML = "";
       if (!Array.isArray(nets) || !nets.length) {
         list.innerHTML = "<div class='hint'>No Wi-Fi networks found.</div>";
         return;
       }
       nets.forEach((n) => {
+        const isHome = Boolean(n.bookmarked) || (bookmarkedSsid && n.ssid === bookmarkedSsid);
         const row = document.createElement("div");
-        row.className = "list-row" + (n.active ? " diag-ok" : "");
+        row.className = "list-row" + (n.active ? " diag-ok" : "") + (isHome ? " is-home" : "");
         const info = document.createElement("div");
         const title = document.createElement("strong");
         title.textContent = n.ssid + " ";
+        info.appendChild(title);
+        if (isHome) {
+          const homeTag = document.createElement("span");
+          homeTag.className = "hint wifi-home-tag";
+          homeTag.textContent = "★ Home • ";
+          info.appendChild(homeTag);
+        }
         const meta = document.createElement("span");
         meta.className = "hint";
         const tags = [];
@@ -960,10 +1115,11 @@
         tags.push(n.signal + "%");
         if (n.security) tags.push(n.security);
         meta.textContent = tags.join(" • ");
-        info.append(title, meta);
+        info.appendChild(meta);
 
         const btns = document.createElement("div");
         btns.className = "btn-row";
+        btns.appendChild(makeBookmarkBtn(isHome, () => setWifiBookmark(isHome ? "" : n.ssid, msg)));
 
         if (n.active) {
           const forget = document.createElement("button");

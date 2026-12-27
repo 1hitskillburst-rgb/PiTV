@@ -70,6 +70,18 @@
 
           <span class="st-div" aria-hidden="true"></span>
 
+          <span id="status-ctrl-bat-wrap" class="st-item is-off" title="Controller Battery: Unavailable">
+            <svg id="status-bat-icon" class="st-icon st-bat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="7" width="17" height="10" rx="2"/>
+              <path d="M21 10v4"/>
+              <rect id="status-bat-fill" x="4" y="9" width="0" height="6" rx="1" fill="currentColor" stroke="none"/>
+              <path id="status-bat-bolt" d="M11 8.5L8.5 12h2.5l-1 3.5 3.5-3.5H11z" fill="currentColor" stroke="none" hidden/>
+            </svg>
+            <span id="status-ctrl-bat">--</span>
+          </span>
+
+          <span class="st-div" aria-hidden="true"></span>
+
           <span class="st-item" title="Wi-Fi">
             <svg id="status-wifi-icon" class="st-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
@@ -250,9 +262,25 @@
             <div class="panel-head">
               <div>
                 <h1 class="panel-title">Wi-Fi</h1>
-                <p class="panel-sub">Passwords are saved automatically and reconnect on boot.</p>
+                <p class="panel-sub">Bookmark your home network for priority reconnect. Passwords are saved automatically.</p>
               </div>
               <button id="btn-wifi-scan" class="btn btn-primary focusable">Rescan</button>
+            </div>
+            <div id="wifi-home-box" class="wifi-home-box" hidden>
+              <div class="wifi-home-info">
+                <svg class="wifi-home-star" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                </svg>
+                <div class="wifi-home-text">
+                  <span class="wifi-home-label">Home Network</span>
+                  <strong id="wifi-home-ssid"></strong>
+                  <span id="wifi-home-state" class="hint"></span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="btn-wifi-home-connect" class="btn btn-sm btn-primary focusable" hidden>Connect</button>
+                <button id="btn-wifi-home-clear" class="btn btn-sm focusable">Remove Bookmark</button>
+              </div>
             </div>
             <div id="wifi-form" class="inline-form" hidden>
               <span id="wifi-target-label" class="form-label"></span>

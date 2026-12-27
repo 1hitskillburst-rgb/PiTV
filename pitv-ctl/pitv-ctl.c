@@ -39,7 +39,8 @@ int main(int argc, char **argv)
     cfg.web_root   = getenv("PITV_WEB_ROOT") ? getenv("PITV_WEB_ROOT") : DEFAULT_WEB_ROOT;
     cfg.tiles_path = getenv("PITV_TILES_PATH") ? getenv("PITV_TILES_PATH") : DEFAULT_TILES_PATH;
     cfg.token_path = getenv("PITV_TOKEN_PATH") ? getenv("PITV_TOKEN_PATH") : DEFAULT_TOKEN_PATH;
-    cfg.pitvd_sock = getenv("PITVD_SOCK") ? getenv("PITVD_SOCK") : DEFAULT_PITVD_SOCK;
+    cfg.pitvd_sock     = getenv("PITVD_SOCK") ? getenv("PITVD_SOCK") : DEFAULT_PITVD_SOCK;
+    cfg.home_wifi_path = getenv("PITV_HOME_WIFI_PATH") ? getenv("PITV_HOME_WIFI_PATH") : DEFAULT_HOME_WIFI_PATH;
 
     for (int i = 1; i < argc; i++) {
         if ((strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) && i + 1 < argc) {

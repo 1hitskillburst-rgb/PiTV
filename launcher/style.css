@@ -160,6 +160,26 @@ code {
   color: rgba(255, 255, 255, 0.52);
 }
 
+.st-item.is-low,
+.st-item.is-low .st-icon {
+  color: var(--danger);
+}
+
+.st-item.is-warn,
+.st-item.is-warn .st-icon {
+  color: var(--warn);
+}
+
+.st-item.is-charging,
+.st-item.is-charging .st-icon {
+  color: var(--ok);
+}
+
+.st-bat-icon {
+  width: 20px;
+  height: 18px;
+}
+
 .st-div {
   width: 1px;
   height: 1.05rem;
@@ -493,6 +513,79 @@ code {
   display: flex;
   gap: 0.6rem;
   flex-wrap: wrap;
+}
+
+.btn-bookmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-bookmark.active {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fde68a;
+}
+
+.btn-bookmark.active:focus,
+.btn-bookmark.active:focus-visible {
+  background: #ffffff;
+  color: var(--accent-ink);
+  border-color: #ffffff;
+}
+
+.btn-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.wifi-home-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.78rem 1rem;
+  margin-bottom: 0.85rem;
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-left: 4px solid var(--warn);
+}
+
+.wifi-home-info {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.wifi-home-star {
+  width: 18px;
+  height: 18px;
+  color: var(--warn);
+  flex: 0 0 auto;
+}
+
+.wifi-home-text {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.wifi-home-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fde68a;
+}
+
+.wifi-home-tag {
+  color: #fde68a;
+  font-weight: 600;
 }
 
 /* Sleek 4-Step Xbox Pairing Cards */

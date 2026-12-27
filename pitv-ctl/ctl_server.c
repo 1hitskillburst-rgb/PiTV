@@ -321,6 +321,263 @@ static bool is_virtual_iface_type(const char *t)
            strcmp(t, "dummy") == 0;
 }
 
+static void copy_str(char *dst, size_t dst_sz, const char *src)
+{
+    if (dst_sz == 0) return;
+    size_t n = strlen(src);
+    if (n >= dst_sz) n = dst_sz - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static void trim_crlf_ws(char *s)
+{
+    size_t len = strlen(s);
+    while (len > 0 && (s[len - 1] == '\n' || s[len - 1] == '\r' ||
+                       s[len - 1] == ' ' || s[len - 1] == '\t')) {
+        s[--len] = '\0';
+    }
+}
+
+static bool read_small_file(const char *path, char *out, size_t out_sz)
+{
+    if (!path || !out || out_sz < 2) return false;
+    FILE *fp = fopen(path, "r");
+    if (!fp) return false;
+    size_t n = fread(out, 1, out_sz - 1, fp);
+    fclose(fp);
+    out[n] = '\0';
+    trim_crlf_ws(out);
+    return n > 0;
+}
+
+int ctl_parse_capacity_level(const char *level)
+{
+    if (!level || level[0] == '\0') return -1;
+    char tmp[32];
+    copy_str(tmp, sizeof(tmp), level);
+    trim_crlf_ws(tmp);
+    if (strcasecmp(tmp, "Full") == 0) return 100;
+    if (strcasecmp(tmp, "High") == 0) return 80;
+    if (strcasecmp(tmp, "Normal") == 0) return 50;
+    if (strcasecmp(tmp, "Low") == 0) return 20;
+    if (strcasecmp(tmp, "Critical") == 0) return 5;
+    return -1;
+}
+
+static bool is_known_controller_prefix(const char *name)
+{
+    return strncasecmp(name, "hid-", 4) == 0 ||
+           strncasecmp(name, "xbox", 4) == 0 ||
+           strncasecmp(name, "xpad", 4) == 0 ||
+           strncasecmp(name, "ps-controller", 13) == 0 ||
+           strncasecmp(name, "sony_controller", 15) == 0 ||
+           strncasecmp(name, "nintendo", 8) == 0 ||
+           strncasecmp(name, "dualsense", 9) == 0 ||
+           strncasecmp(name, "dualshock", 9) == 0 ||
+           strncasecmp(name, "joy-con", 7) == 0 ||
+           strncasecmp(name, "joycon", 6) == 0;
+}
+
+static bool str_contains_ci(const char *hay, const char *needle)
+{
+    if (!hay || !needle || needle[0] == '\0') return false;
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        if (strncasecmp(p, needle, nlen) == 0) return true;
+    }
+    return false;
+}
+
+static bool is_preferred_controller_name(const char *dname, const char *model)
+{
+    return strncasecmp(dname, "xbox", 4) == 0 ||
+           strncasecmp(dname, "xpad", 4) == 0 ||
+           strncasecmp(dname, "ps-controller", 13) == 0 ||
+           strncasecmp(dname, "sony_controller", 15) == 0 ||
+           strncasecmp(dname, "nintendo", 8) == 0 ||
+           strncasecmp(dname, "dualsense", 9) == 0 ||
+           strncasecmp(dname, "dualshock", 9) == 0 ||
+           strncasecmp(dname, "joy-con", 7) == 0 ||
+           strncasecmp(dname, "joycon", 6) == 0 ||
+           str_contains_ci(model, "xbox") ||
+           str_contains_ci(model, "controller") ||
+           str_contains_ci(model, "gamepad") ||
+           str_contains_ci(model, "dualsense") ||
+           str_contains_ci(model, "dualshock") ||
+           str_contains_ci(model, "joy-con");
+}
+
+static bool ps_read_attr(const char *base_dir, const char *entry, const char *attr,
+                         char *out, size_t out_sz)
+{
+    char path[PATH_MAX];
+    int plen = snprintf(path, sizeof(path), "%s/%s/%s", base_dir, entry, attr);
+    if (plen <= 0 || (size_t)plen >= sizeof(path)) return false;
+    return read_small_file(path, out, out_sz);
+}
+
+bool ctl_read_battery_from_dir(const char *base_dir, int *pct_out,
+                               bool *charging_out, char *status_out,
+                               size_t status_cap)
+{
+    if (pct_out) *pct_out = -1;
+    if (charging_out) *charging_out = false;
+    if (status_out && status_cap > 0) status_out[0] = '\0';
+    if (!base_dir) return false;
+
+    DIR *d = opendir(base_dir);
+    if (!d) return false;
+
+    bool found = false;
+    bool found_preferred = false;
+    int best_pct = -1;
+    bool best_charging = false;
+    char best_status[64] = {0};
+
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+
+        char type_buf[32] = {0};
+        if (ps_read_attr(base_dir, ent->d_name, "type", type_buf, sizeof(type_buf)) &&
+            type_buf[0] != '\0' && strcasecmp(type_buf, "Battery") != 0) {
+            continue;
+        }
+
+        char scope_buf[32] = {0};
+        bool has_scope = ps_read_attr(base_dir, ent->d_name, "scope", scope_buf, sizeof(scope_buf));
+        if (has_scope && strcasecmp(scope_buf, "System") == 0) {
+            continue;
+        }
+
+        bool is_device_scope = has_scope && strcasecmp(scope_buf, "Device") == 0;
+        if (!is_device_scope && !is_known_controller_prefix(ent->d_name)) {
+            continue;
+        }
+
+        char cap_buf[32] = {0};
+        int pct = -1;
+        if (ps_read_attr(base_dir, ent->d_name, "capacity", cap_buf, sizeof(cap_buf))) {
+            char *end = NULL;
+            long v = strtol(cap_buf, &end, 10);
+            if (end != cap_buf && v >= 0 && v <= 100) {
+                pct = (int)v;
+            }
+        }
+        if (pct < 0) {
+            char lvl_buf[32] = {0};
+            if (ps_read_attr(base_dir, ent->d_name, "capacity_level", lvl_buf, sizeof(lvl_buf))) {
+                pct = ctl_parse_capacity_level(lvl_buf);
+            }
+        }
+        if (pct < 0) continue;
+
+        char model_buf[96] = {0};
+        (void)ps_read_attr(base_dir, ent->d_name, "model_name", model_buf, sizeof(model_buf));
+        bool preferred = is_preferred_controller_name(ent->d_name, model_buf);
+
+        char st_buf[64] = {0};
+        (void)ps_read_attr(base_dir, ent->d_name, "status", st_buf, sizeof(st_buf));
+        bool chg = (strcasecmp(st_buf, "Charging") == 0);
+
+        if (!found || (preferred && !found_preferred)) {
+            found = true;
+            found_preferred = preferred;
+            best_pct = pct;
+            best_charging = chg;
+            copy_str(best_status, sizeof(best_status), st_buf);
+            if (preferred) break;
+        }
+    }
+    closedir(d);
+
+    if (!found) return false;
+    if (pct_out) *pct_out = best_pct;
+    if (charging_out) *charging_out = best_charging;
+    if (status_out && status_cap > 0) copy_str(status_out, status_cap, best_status);
+    return true;
+}
+
+bool ctl_parse_bt_info_battery(const char *info_out, int *pct_out)
+{
+    if (pct_out) *pct_out = -1;
+    if (!info_out || !pct_out) return false;
+
+    const char *p = strstr(info_out, "Battery Percentage:");
+    if (!p) return false;
+    p += strlen("Battery Percentage:");
+    while (*p == ' ' || *p == '\t') p++;
+
+    /* BlueZ emits "Battery Percentage: 0x4b (75)" */
+    const char *eol = strchr(p, '\n');
+    const char *lparen = strchr(p, '(');
+    if (lparen && (!eol || lparen < eol)) {
+        char *end = NULL;
+        long v = strtol(lparen + 1, &end, 10);
+        if (end != lparen + 1 && v >= 0 && v <= 100) {
+            *pct_out = (int)v;
+            return true;
+        }
+    }
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
+        char *end = NULL;
+        long v = strtol(p + 2, &end, 16);
+        if (end != p + 2 && v >= 0 && v <= 100) {
+            *pct_out = (int)v;
+            return true;
+        }
+    }
+    char *end = NULL;
+    long v = strtol(p, &end, 10);
+    if (end != p && v >= 0 && v <= 100) {
+        *pct_out = (int)v;
+        return true;
+    }
+    return false;
+}
+
+static bool read_controller_battery(int *pct_out, bool *charging_out,
+                                    char *status_out, size_t status_cap)
+{
+    if (ctl_read_battery_from_dir("/sys/class/power_supply", pct_out,
+                                  charging_out, status_out, status_cap)) {
+        return true;
+    }
+
+    /* Fallback: BlueZ GATT Battery Service (org.bluez.Battery1) for Xbox BLE */
+    char conn_out[4096] = {0};
+    const char *conn_argv[] = { "bluetoothctl", "devices", "Connected", NULL };
+    if (run_cmd_capture_timeout(conn_argv, conn_out, sizeof(conn_out), 2000, false) != 0) {
+        return false;
+    }
+
+    char *save = NULL;
+    char *line = strtok_r(conn_out, "\n", &save);
+    while (line) {
+        if (strncmp(line, "Device ", 7) == 0 && strlen(line) >= 24) {
+            char mac[18];
+            memcpy(mac, line + 7, 17);
+            mac[17] = '\0';
+            if (is_valid_mac(mac)) {
+                char info_out[4096] = {0};
+                const char *info_argv[] = { "bluetoothctl", "info", mac, NULL };
+                if (run_cmd_capture_timeout(info_argv, info_out, sizeof(info_out), 2000, false) == 0) {
+                    int pct = -1;
+                    if (ctl_parse_bt_info_battery(info_out, &pct)) {
+                        if (pct_out) *pct_out = pct;
+                        if (charging_out) *charging_out = false;
+                        if (status_out && status_cap > 0) copy_str(status_out, status_cap, "Discharging");
+                        return true;
+                    }
+                }
+            }
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    return false;
+}
+
 static void handle_api_status(int fd)
 {
     char out[CMD_OUT_SZ];
@@ -330,6 +587,11 @@ static void handle_api_status(int fd)
     bool muted = false;
     long mem_total_mb = 0;
     long mem_avail_mb = 0;
+    int ctrl_bat = -1;
+    bool ctrl_chg = false;
+    char ctrl_bat_status[64] = {0};
+    bool has_ctrl_bat = read_controller_battery(&ctrl_bat, &ctrl_chg,
+                                                ctrl_bat_status, sizeof(ctrl_bat_status));
 
     FILE *tf = fopen("/sys/class/thermal/thermal_zone0/temp", "r");
     if (tf) {
@@ -381,13 +643,69 @@ static void handle_api_status(int fd)
         }
     }
 
-    char resp[1280];
+    char bat_val[16];
+    if (has_ctrl_bat) {
+        snprintf(bat_val, sizeof(bat_val), "%d", ctrl_bat);
+    } else {
+        copy_str(bat_val, sizeof(bat_val), "null");
+    }
+    char bat_st_esc[128] = {0};
+    size_t bp = 0;
+    json_append_escaped(bat_st_esc, sizeof(bat_st_esc), &bp, ctrl_bat_status);
+
+    char resp[1536];
     snprintf(resp, sizeof(resp),
              "{\"temp_c\":%.1f,\"mem_total_mb\":%ld,\"mem_avail_mb\":%ld,"
-             "\"volume\":%d,\"muted\":%s,\"network\":\"%s\"}",
+             "\"volume\":%d,\"muted\":%s,\"network\":\"%s\","
+             "\"controller_battery\":%s,\"controller_battery_charging\":%s,"
+             "\"controller_battery_status\":\"%s\"}",
              temp_c, mem_total_mb, mem_avail_mb,
-             vol_pct, muted ? "true" : "false", net_esc);
+             vol_pct, muted ? "true" : "false", net_esc,
+             bat_val, ctrl_chg ? "true" : "false", bat_st_esc);
     send_json(fd, 200, resp);
+}
+
+static void read_home_wifi(const ctl_cfg_t *cfg, char *out, size_t out_sz)
+{
+    if (out_sz > 0) out[0] = '\0';
+    if (!cfg || !cfg->home_wifi_path || cfg->home_wifi_path[0] == '\0') return;
+    (void)read_small_file(cfg->home_wifi_path, out, out_sz);
+}
+
+static int write_home_wifi(const ctl_cfg_t *cfg, const char *ssid)
+{
+    if (!cfg || !cfg->home_wifi_path || cfg->home_wifi_path[0] == '\0') {
+        return -1;
+    }
+    if (!ssid || ssid[0] == '\0') {
+        if (unlink(cfg->home_wifi_path) != 0 && errno != ENOENT) {
+            return -1;
+        }
+        return 0;
+    }
+
+    char tmp_path[PATH_MAX];
+    int plen = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld",
+                        cfg->home_wifi_path, (long)getpid());
+    if (plen <= 0 || (size_t)plen >= sizeof(tmp_path)) {
+        return -1;
+    }
+
+    FILE *fp = fopen(tmp_path, "w");
+    if (!fp) return -1;
+
+    size_t len = strlen(ssid);
+    bool ok = (fwrite(ssid, 1, len, fp) == len &&
+               fputc('\n', fp) != EOF &&
+               fflush(fp) == 0 &&
+               fsync(fileno(fp)) == 0);
+    if (fclose(fp) != 0) ok = false;
+
+    if (!ok || rename(tmp_path, cfg->home_wifi_path) != 0) {
+        (void)unlink(tmp_path);
+        return -1;
+    }
+    return 0;
 }
 
 typedef struct {
@@ -395,23 +713,16 @@ typedef struct {
     char security[64];
     int  signal;
     bool active;
+    bool bookmarked;
     bool saved;
 } wifi_net_t;
-
-static void copy_str(char *dst, size_t dst_sz, const char *src)
-{
-    if (dst_sz == 0) return;
-    size_t n = strlen(src);
-    if (n >= dst_sz) n = dst_sz - 1;
-    memcpy(dst, src, n);
-    dst[n] = '\0';
-}
 
 static int cmp_wifi_nets(const void *a, const void *b)
 {
     const wifi_net_t *wa = (const wifi_net_t *)a;
     const wifi_net_t *wb = (const wifi_net_t *)b;
     if (wa->active != wb->active) return (int)wb->active - (int)wa->active;
+    if (wa->bookmarked != wb->bookmarked) return (int)wb->bookmarked - (int)wa->bookmarked;
     if (wa->saved != wb->saved) return (int)wb->saved - (int)wa->saved;
     return wb->signal - wa->signal;
 }
@@ -428,12 +739,15 @@ static bool wifi_is_saved_in_list(const saved_ssid_t *saved_ssids, size_t n_save
     return false;
 }
 
-static void handle_api_wifi_list(int fd)
+static void handle_api_wifi_list(int fd, const ctl_cfg_t *cfg)
 {
     char out[CMD_OUT_SZ];
     char saved_out[CMD_OUT_SZ];
+    char home_ssid[96] = {0};
     saved_ssid_t saved_ssids[64];
     size_t n_saved = 0;
+
+    read_home_wifi(cfg, home_ssid, sizeof(home_ssid));
 
     const char *saved_argv[] = {
         "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", NULL
@@ -496,6 +810,7 @@ static void handle_api_wifi_list(int fd)
                 copy_str(wn->security, sizeof(wn->security), flds[3]);
                 wn->signal = sig;
                 wn->active = act;
+                wn->bookmarked = (home_ssid[0] != '\0' && strcmp(wn->ssid, home_ssid) == 0);
                 wn->saved = act || wifi_is_saved_in_list(saved_ssids, n_saved, wn->ssid);
             }
         }
@@ -516,9 +831,10 @@ static void handle_api_wifi_list(int fd)
         json_append_escaped(ssid_e, sizeof(ssid_e), &p1, nets[i].ssid);
         json_append_escaped(sec_e, sizeof(sec_e), &p2, nets[i].security);
         sb_appendf(resp, sizeof(resp), &pos,
-                   "%s{\"active\":%s,\"saved\":%s,\"ssid\":\"%s\",\"signal\":%d,\"security\":\"%s\"}",
+                   "%s{\"active\":%s,\"bookmarked\":%s,\"saved\":%s,\"ssid\":\"%s\",\"signal\":%d,\"security\":\"%s\"}",
                    i == 0 ? "" : ",",
                    nets[i].active ? "true" : "false",
+                   nets[i].bookmarked ? "true" : "false",
                    nets[i].saved ? "true" : "false",
                    ssid_e, nets[i].signal, sec_e);
     }
@@ -526,7 +842,67 @@ static void handle_api_wifi_list(int fd)
     send_json(fd, 200, resp);
 }
 
-static void handle_api_wifi_connect(int fd, const char *body)
+static void handle_api_wifi_bookmark_get(int fd, const ctl_cfg_t *cfg)
+{
+    char home_ssid[96] = {0};
+    read_home_wifi(cfg, home_ssid, sizeof(home_ssid));
+
+    char esc[256] = {0};
+    size_t p = 0;
+    json_append_escaped(esc, sizeof(esc), &p, home_ssid);
+
+    char resp[320];
+    snprintf(resp, sizeof(resp), "{\"ssid\":\"%s\"}", esc);
+    send_json(fd, 200, resp);
+}
+
+static void handle_api_wifi_bookmark_set(int fd, const ctl_cfg_t *cfg, const char *body)
+{
+    char ssid[96] = {0};
+    char prev[96] = {0};
+    if (!json_find_object_str(body, "ssid", ssid, sizeof(ssid))) {
+        send_json(fd, 400, "{\"ok\":false,\"error\":\"missing ssid\"}");
+        return;
+    }
+    if (ssid[0] != '\0' && (!is_safe_text(ssid, 64) || ssid[0] == '-')) {
+        send_json(fd, 400, "{\"ok\":false,\"error\":\"invalid ssid\"}");
+        return;
+    }
+
+    read_home_wifi(cfg, prev, sizeof(prev));
+    if (write_home_wifi(cfg, ssid) != 0) {
+        send_json(fd, 500, "{\"ok\":false,\"error\":\"failed to save bookmark\"}");
+        return;
+    }
+
+    /* Best-effort: boost NetworkManager autoconnect priority for bookmarked home network */
+    char mod_out[256];
+    if (prev[0] != '\0' && strcmp(prev, ssid) != 0) {
+        const char *reset_argv[] = {
+            "nmcli", "connection", "modify", prev,
+            "connection.autoconnect-priority", "0", NULL
+        };
+        (void)run_cmd_capture_timeout(reset_argv, mod_out, sizeof(mod_out), 3000, false);
+    }
+    if (ssid[0] != '\0') {
+        const char *boost_argv[] = {
+            "nmcli", "connection", "modify", ssid,
+            "connection.autoconnect", "yes",
+            "connection.autoconnect-priority", "100", NULL
+        };
+        (void)run_cmd_capture_timeout(boost_argv, mod_out, sizeof(mod_out), 3000, false);
+    }
+
+    char esc[256] = {0};
+    size_t p = 0;
+    json_append_escaped(esc, sizeof(esc), &p, ssid);
+
+    char resp[384];
+    snprintf(resp, sizeof(resp), "{\"ok\":true,\"ssid\":\"%s\"}", esc);
+    send_json(fd, 200, resp);
+}
+
+static void handle_api_wifi_connect(int fd, const ctl_cfg_t *cfg, const char *body)
 {
     char ssid[96] = {0};
     char pass[128] = {0};
@@ -564,9 +940,14 @@ static void handle_api_wifi_connect(int fd, const char *body)
 
     /* Persist autoconnect so saved networks reconnect automatically on boot */
     if (rc == 0) {
+        char home_ssid[96] = {0};
+        read_home_wifi(cfg, home_ssid, sizeof(home_ssid));
+        bool is_home = (home_ssid[0] != '\0' && strcmp(ssid, home_ssid) == 0);
         char mod_out[256];
         const char *mod_argv[] = {
-            "nmcli", "connection", "modify", ssid, "connection.autoconnect", "yes", NULL
+            "nmcli", "connection", "modify", ssid,
+            "connection.autoconnect", "yes",
+            "connection.autoconnect-priority", is_home ? "100" : "0", NULL
         };
         (void)run_cmd_capture_timeout(mod_argv, mod_out, sizeof(mod_out), 5000, false);
     }
@@ -834,20 +1215,38 @@ static void handle_api_diagnostics(int fd, const ctl_cfg_t *cfg)
         }
     }
 
+    int ctrl_bat = -1;
+    bool ctrl_chg = false;
+    char ctrl_bat_status[64] = {0};
+    bool has_ctrl_bat = read_controller_battery(&ctrl_bat, &ctrl_chg,
+                                                ctrl_bat_status, sizeof(ctrl_bat_status));
+    char bat_val[16];
+    if (has_ctrl_bat) {
+        snprintf(bat_val, sizeof(bat_val), "%d", ctrl_bat);
+    } else {
+        copy_str(bat_val, sizeof(bat_val), "null");
+    }
+    char bat_st_esc[128] = {0};
+    size_t bp = 0;
+    json_append_escaped(bat_st_esc, sizeof(bat_st_esc), &bp, ctrl_bat_status);
+
     char wl_e[320] = {0};
     size_t wp = 0;
     json_append_escaped(wl_e, sizeof(wl_e), &wp, wl);
 
-    char resp[1024];
+    char resp[1280];
     snprintf(resp, sizeof(resp),
              "{\"pitvd_state\":\"%s\",\"pitvd_sock_ok\":%s,"
              "\"uinput_exists\":%s,\"uinput_mode\":\"%04o\","
              "\"bt_powered\":%s,\"bt_blocked\":%s,"
-             "\"bt_connected_count\":%d,\"wayland_display\":\"%s\"}",
+             "\"bt_connected_count\":%d,\"wayland_display\":\"%s\","
+             "\"controller_battery\":%s,\"controller_battery_charging\":%s,"
+             "\"controller_battery_status\":\"%s\"}",
              pitvd_state, sock_ok ? "true" : "false",
              uinput_exists ? "true" : "false", uinput_mode,
              bt_powered ? "true" : "false", bt_blocked ? "true" : "false",
-             bt_connected_count, wl_e);
+             bt_connected_count, wl_e,
+             bat_val, ctrl_chg ? "true" : "false", bat_st_esc);
     send_json(fd, 200, resp);
 }
 
@@ -1506,9 +1905,13 @@ static void handle_client(int cfd, ctl_server_t *srv)
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/overlay/toggle") == 0) {
             handle_api_overlay_toggle(cfd, srv, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/wifi") == 0) {
-            handle_api_wifi_list(cfd);
+            handle_api_wifi_list(cfd, cfg);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/wifi/bookmark") == 0) {
+            handle_api_wifi_bookmark_get(cfd, cfg);
+        } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/wifi/bookmark") == 0) {
+            handle_api_wifi_bookmark_set(cfd, cfg, body);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/wifi/connect") == 0) {
-            handle_api_wifi_connect(cfd, body);
+            handle_api_wifi_connect(cfd, cfg, body);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/wifi/forget") == 0) {
             handle_api_wifi_forget(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth") == 0) {
