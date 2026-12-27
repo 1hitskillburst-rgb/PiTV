@@ -576,7 +576,10 @@
       btn.innerHTML = buildAppTileSvg(t);
       btn.onclick = () => {
         setMode("pointer");
-        window.location.href = t.url;
+        const w = window.open(t.url, "_blank", "noopener");
+        if (!w) {
+          window.location.href = t.url;
+        }
       };
       grid.appendChild(btn);
     });
