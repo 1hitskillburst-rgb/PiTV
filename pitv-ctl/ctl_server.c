@@ -416,10 +416,14 @@ static int cmp_wifi_nets(const void *a, const void *b)
     return wb->signal - wa->signal;
 }
 
-static bool wifi_is_saved_in_list(const char saved_ssids[][96], size_t n_saved, const char *ssid)
+typedef struct {
+    char name[96];
+} saved_ssid_t;
+
+static bool wifi_is_saved_in_list(const saved_ssid_t *saved_ssids, size_t n_saved, const char *ssid)
 {
     for (size_t i = 0; i < n_saved; i++) {
-        if (strcmp(saved_ssids[i], ssid) == 0) return true;
+        if (strcmp(saved_ssids[i].name, ssid) == 0) return true;
     }
     return false;
 }
@@ -428,7 +432,7 @@ static void handle_api_wifi_list(int fd)
 {
     char out[CMD_OUT_SZ];
     char saved_out[CMD_OUT_SZ];
-    char saved_ssids[64][96];
+    saved_ssid_t saved_ssids[64];
     size_t n_saved = 0;
 
     const char *saved_argv[] = {
@@ -442,7 +446,7 @@ static void handle_api_wifi_list(int fd)
             if (nmcli_split_escaped(sline, sflds, 2) == 2 &&
                 strcmp(sflds[1], "802-11-wireless") == 0 &&
                 sflds[0][0] != '\0') {
-                copy_str(saved_ssids[n_saved], sizeof(saved_ssids[n_saved]), sflds[0]);
+                copy_str(saved_ssids[n_saved].name, sizeof(saved_ssids[n_saved].name), sflds[0]);
                 n_saved++;
             }
             sline = strtok_r(NULL, "\n", &ssave);
