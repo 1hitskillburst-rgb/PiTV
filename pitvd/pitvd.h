@@ -11,6 +11,7 @@
 #define PITVD_VIRTUAL_MOUSE_NAME  "PiTV Virtual Mouse"
 #define PITVD_DEFAULT_CONFIG      "/etc/pitv/mapping.conf"
 #define PITVD_DEFAULT_SOCK    "/run/pitv/pitvd.sock"
+#define PITVD_DEFAULT_OSK_SOCK "/run/pitv/osk.sock"
 #define PITVD_TICK_HZ         125
 #define PITVD_TICK_NS         (1000000000L / PITVD_TICK_HZ)
 
@@ -99,6 +100,7 @@ typedef struct {
 } controller_t;
 
 typedef void (*uinput_emit_hook_t)(void *ctx, uint16_t type, uint16_t code, int32_t value);
+typedef void (*osk_cmd_hook_t)(void *ctx, const char *cmd);
 
 typedef struct {
     int                fd;        /* legacy alias of kbd_fd (>=0 when initialized) */
@@ -112,9 +114,13 @@ typedef struct {
     pitv_config_t  cfg;
     const char    *config_path;
     const char    *sock_path;
+    const char    *osk_sock_path;
     uinput_dev_t   uinput;
     controller_t   ctrls[PITVD_MAX_CONTROLLERS];
     pitv_mode_t    mode;
+    bool           osk_active;
+    osk_cmd_hook_t osk_hook;
+    void          *osk_ctx;
 
     int  epoll_fd;
     int  inotify_fd;
@@ -172,5 +178,6 @@ void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
                       uint16_t code, int32_t value, uint64_t ts_ms);
 void pitvd_step_ticks(pitvd_state_t *st, uint64_t ticks, uint64_t ts_ms);
 bool pitvd_any_tick_needed(const pitvd_state_t *st);
+int  pitvd_send_osk(pitvd_state_t *st, const char *cmd);
 
 #endif /* PITVD_H */

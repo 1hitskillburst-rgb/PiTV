@@ -30,14 +30,30 @@ if [ -z "$OSK_BIN" ]; then
     exit 0
 fi
 
+OSK_SOCK="/run/pitv/osk.sock"
+PITVD_BIN="/usr/local/bin/pitvd"
+
 if pgrep -x "$OSK_NAME" >/dev/null 2>&1; then
+    [ -x "$PITVD_BIN" ] && "$PITVD_BIN" --send osk_off >/dev/null 2>&1 || true
     pkill -x "$OSK_NAME" || true
+    rm -f "$OSK_SOCK" 2>/dev/null || true
 else
     if "$OSK_BIN" -h 2>&1 | grep -q -- '--wayland-layer'; then
-        "$OSK_BIN" --wayland-layer overlay --non-exclusive -L 280 \
-            --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+        WVKBD_CTRL_SOCK="$OSK_SOCK" "$OSK_BIN" \
+            --wayland-layer overlay --non-exclusive -L 280 \
+            --bg 1b0308 --fg 320912 --fg-sp 47101c --press ffffff --text ffffff >/dev/null 2>&1 &
     else
         "$OSK_BIN" -L 280 \
-            --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+            --bg 1b0308 --fg 320912 --fg-sp 47101c --press ffffff --text ffffff >/dev/null 2>&1 &
+    fi
+    # Tell pitvd to enter Firestick-style D-Pad OSK snapping mode once socket is up
+    i=0
+    while [ "$i" -lt 10 ]; do
+        [ -S "$OSK_SOCK" ] && break
+        sleep 0.05
+        i=$((i + 1))
+    done
+    if [ -S "$OSK_SOCK" ] && [ -x "$PITVD_BIN" ]; then
+        "$PITVD_BIN" --send osk_on >/dev/null 2>&1 || true
     fi
 fi

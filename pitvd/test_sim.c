@@ -200,7 +200,41 @@ static void test_state_machine(void)
     pitvd_handle_button(&st, c, BTN_TR, 1, 100);
     assert(has_ev(&log, EV_KEY, KEY_LEFTALT, 1) && has_ev(&log, EV_KEY, KEY_RIGHT, 1));
 
+    /* 7. OSK snapping mode routes D-Pad and face buttons to osk_hook */
+    char last_osk[32] = {0};
+    init_test_state(&st, &log, MODE_POINTER);
+    st.osk_active = true;
+    st.osk_ctx = last_osk;
+    st.osk_hook = NULL;
+    /* Use a tiny inline callback via static helper */
+    {
+        extern void test_osk_cb(void *ctx, const char *cmd);
+        st.osk_hook = test_osk_cb;
+    }
+    pitvd_handle_abs(&st, c, ABS_HAT0X, -1, 100);
+    assert(strcmp(last_osk, "left") == 0);
+    pitvd_handle_abs(&st, c, ABS_HAT0X, 0, 110);
+    pitvd_handle_abs(&st, c, ABS_HAT0X, 1, 120);
+    assert(strcmp(last_osk, "right") == 0);
+    pitvd_handle_abs(&st, c, ABS_HAT0Y, -1, 130);
+    assert(strcmp(last_osk, "up") == 0);
+    pitvd_handle_button(&st, c, BTN_SOUTH, 1, 140);
+    assert(strcmp(last_osk, "press") == 0);
+    pitvd_handle_button(&st, c, BTN_X, 1, 150);
+    assert(strcmp(last_osk, "backspace") == 0);
+    pitvd_handle_button(&st, c, BTN_START, 1, 160);
+    assert(strcmp(last_osk, "enter") == 0);
+    pitvd_handle_button(&st, c, BTN_EAST, 1, 170);
+    assert(strcmp(last_osk, "close") == 0);
+    assert(!st.osk_active);
+
     printf("[PASS] controller state-machine unit tests\n");
+}
+
+void test_osk_cb(void *ctx, const char *cmd)
+{
+    char *buf = (char *)ctx;
+    snprintf(buf, 32, "%s", cmd);
 }
 
 static int find_virtual_input_event(const char *target_name, char *path_out, size_t sz)

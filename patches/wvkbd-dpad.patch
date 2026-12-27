@@ -1,0 +1,321 @@
+diff --git a/keyboard.c b/keyboard.c
+index ea3be7e..51c8ea6 100644
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -43,6 +43,8 @@ kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index)
+         fprintf(stderr, "Switching to keymap %s\n", kb->layout->keymap_name);
+         create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
+     }
++    kb->sel_key = NULL;
++    kbd_sel_ensure(kb);
+     kbd_draw_layout(kb);
+ }
+ 
+@@ -679,6 +681,16 @@ kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
+     }
+ 
+ 
++    if (kb->sel_key == k && k->w > 6 && k->h > 6) {
++        Color ring;
++        ring.color = 0xffffffffu;
++        uint32_t bw = 3;
++        drw_fill_rectangle(kb->surf, ring, k->x + 1, k->y + 1, k->w - 2, bw, 0);
++        drw_fill_rectangle(kb->surf, ring, k->x + 1, k->y + k->h - 1 - bw, k->w - 2, bw, 0);
++        drw_fill_rectangle(kb->surf, ring, k->x + 1, k->y + 1, bw, k->h - 2, 0);
++        drw_fill_rectangle(kb->surf, ring, k->x + k->w - 1 - bw, k->y + 1, bw, k->h - 2, 0);
++    }
++
+     if (kb->show_popup && (type == Press || type == Unpress)) {
+         kbd_clear_last_popup(kb);
+ 
+@@ -707,6 +719,7 @@ kbd_draw_layout(struct kbd *kb)
+     struct key *next_key = kb->layout->keys;
+     if (kb->debug)
+         fprintf(stderr, "Draw layout\n");
++    kbd_sel_ensure(kb);
+ 
+     if (kb->corner_radius > 0) {
+         drw_do_clear(d, 0, 0, kb->w, kb->h);
+@@ -812,3 +825,157 @@ monotime()
+ 
+     return (spec.tv_sec * 1000 + spec.tv_nsec / 1000000);
+ }
++
++void
++kbd_sel_ensure(struct kbd *kb)
++{
++    if (!kb || !kb->layout || !kb->layout->keys)
++        return;
++    struct key *k = kb->layout->keys;
++    if (kb->sel_key) {
++        while (k->type != Last) {
++            if (k == kb->sel_key && k->type != Pad && k->type != EndRow)
++                return;
++            k++;
++        }
++    }
++    struct key *first = NULL;
++    struct key *center = NULL;
++    k = kb->layout->keys;
++    while (k->type != Last) {
++        if (k->type != Pad && k->type != EndRow) {
++            if (!first)
++                first = k;
++            if (k->label && strcmp(k->label, "g") == 0) {
++                center = k;
++                break;
++            }
++        }
++        k++;
++    }
++    kb->sel_key = center ? center : first;
++}
++
++static bool
++key_is_active_mod(struct kbd *kb, struct key *k)
++{
++    return (k->type == Mod && (kb->mods & k->code)) ||
++           (k->type == Compose && kb->compose);
++}
++
++void
++kbd_sel_move(struct kbd *kb, int dx, int dy)
++{
++    kbd_sel_ensure(kb);
++    if (!kb->sel_key)
++        return;
++
++    struct key *cur = kb->sel_key;
++    int cx = (int)(cur->x + cur->w / 2);
++    int cy = (int)(cur->y + cur->h / 2);
++
++    struct key *best = NULL;
++    double best_score = 1e18;
++    struct key *wrap = NULL;
++    double wrap_score = -1e18;
++
++    struct key *k = kb->layout->keys;
++    while (k->type != Last) {
++        if (k->type == Pad || k->type == EndRow || k == cur || k->w == 0 || k->h == 0) {
++            k++;
++            continue;
++        }
++        int kx = (int)(k->x + k->w / 2);
++        int ky = (int)(k->y + k->h / 2);
++        int ddx = kx - cx;
++        int ddy = ky - cy;
++
++        if (dx != 0) {
++            bool in_dir = (dx > 0) ? (ddx > 4) : (ddx < -4);
++            int primary = ddx < 0 ? -ddx : ddx;
++            int ortho = ddy < 0 ? -ddy : ddy;
++            if (in_dir) {
++                double sc = (double)primary + (double)ortho * 3.0;
++                if (sc < best_score) {
++                    best_score = sc;
++                    best = k;
++                }
++            } else {
++                /* Same-row wrap candidate */
++                if (ortho < (int)(cur->h / 2 + 6)) {
++                    double wsc = (double)primary;
++                    if (wsc > wrap_score) {
++                        wrap_score = wsc;
++                        wrap = k;
++                    }
++                }
++            }
++        } else if (dy != 0) {
++            bool in_dir = (dy > 0) ? (ddy > 4) : (ddy < -4);
++            int primary = ddy < 0 ? -ddy : ddy;
++            int ortho = ddx < 0 ? -ddx : ddx;
++            if (in_dir) {
++                double sc = (double)primary + (double)ortho * 2.2;
++                if (sc < best_score) {
++                    best_score = sc;
++                    best = k;
++                }
++            } else {
++                double wsc = (double)primary - (double)ortho * 2.2;
++                if (wsc > wrap_score) {
++                    wrap_score = wsc;
++                    wrap = k;
++                }
++            }
++        }
++        k++;
++    }
++
++    struct key *target = best ? best : wrap;
++    if (!target || target == cur)
++        return;
++
++    kb->sel_key = target;
++    kbd_draw_key(kb, cur, key_is_active_mod(kb, cur) ? Press : Unpress);
++    kbd_draw_key(kb, target, key_is_active_mod(kb, target) ? Press : Unpress);
++}
++
++void
++kbd_sel_press(struct kbd *kb, uint32_t time)
++{
++    kbd_sel_ensure(kb);
++    if (!kb->sel_key)
++        return;
++    struct key *k = kb->sel_key;
++    kbd_press_key(kb, k, time);
++    if (k->type == Code || k->type == Copy) {
++        kbd_unpress_key(kb, time + 15);
++    }
++    kbd_sel_ensure(kb);
++    if (kb->sel_key) {
++        kbd_draw_key(kb, kb->sel_key, key_is_active_mod(kb, kb->sel_key) ? Press : Unpress);
++    }
++}
++
++void
++kbd_send_code(struct kbd *kb, uint32_t code, uint32_t time)
++{
++    if (!kb || !kb->vkbd)
++        return;
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time, code, WL_KEYBOARD_KEY_STATE_PRESSED);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time + 15, code, WL_KEYBOARD_KEY_STATE_RELEASED);
++}
++
++void
++kbd_toggle_shift(struct kbd *kb, uint32_t time)
++{
++    if (!kb || !kb->vkbd)
++        return;
++    kb->mods ^= Shift;
++    zwp_virtual_keyboard_v1_key_mods(
++        kb->vkbd, time, Shift,
++        (kb->mods & Shift) ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    kbd_draw_layout(kb);
++}
+diff --git a/keyboard.h b/keyboard.h
+index f1cf4c0..2b13885 100644
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -114,6 +114,7 @@ struct kbd {
+ 	uint8_t compose;
+ 	struct key *last_press;
+ 	struct key *last_swipe;
++	struct key *sel_key;
+ 	struct layout *prevlayout; //the previous layout, needed to keep track of keymap changes
+ 	size_t layer_index;
+ 	struct layout *last_abc_layout; //the last alphabetical layout to fall back to (may be further away than prevlayout)
+@@ -151,6 +152,11 @@ void kbd_print_first_utf8_char_stdout(const char *str);
+ void kbd_clear_last_popup(struct kbd *kb);
+ void kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type);
+ void kbd_draw_layout(struct kbd *kb);
++void kbd_sel_ensure(struct kbd *kb);
++void kbd_sel_move(struct kbd *kb, int dx, int dy);
++void kbd_sel_press(struct kbd *kb, uint32_t time);
++void kbd_send_code(struct kbd *kb, uint32_t code, uint32_t time);
++void kbd_toggle_shift(struct kbd *kb, uint32_t time);
+ void kbd_resize(struct kbd *kb, struct layout *layouts, uint8_t layoutcount);
+ uint8_t kbd_get_rows(struct layout *l);
+ double kbd_get_row_length(struct key *k);
+diff --git a/main.c b/main.c
+index 221fecc..a493de0 100644
+--- a/main.c
++++ b/main.c
+@@ -11,6 +11,9 @@
+ #include <string.h>
+ #include <sys/mman.h>
+ #include <sys/signalfd.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
+ #include <poll.h>
+ #include <unistd.h>
+ #include <wayland-client-protocol.h>
+@@ -1276,11 +1279,33 @@ main(int argc, char **argv)
+     if (!hidden)
+         show();
+ 
+-    struct pollfd fds[2];
++    struct pollfd fds[3];
+     int WAYLAND_FD = 0;
+     int SIGNAL_FD = 1;
++    int CTRL_FD = 2;
++    int nfds = 2;
++    const char *ctrl_sock_path = getenv("WVKBD_CTRL_SOCK");
+     fds[WAYLAND_FD].events = POLLIN;
+     fds[SIGNAL_FD].events = POLLIN;
++    fds[CTRL_FD].fd = -1;
++    fds[CTRL_FD].events = POLLIN;
++    if (ctrl_sock_path && ctrl_sock_path[0] && strlen(ctrl_sock_path) < sizeof(((struct sockaddr_un *)0)->sun_path)) {
++        struct sockaddr_un addr;
++        int sfd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
++        if (sfd >= 0) {
++            unlink(ctrl_sock_path);
++            memset(&addr, 0, sizeof(addr));
++            addr.sun_family = AF_UNIX;
++            snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", ctrl_sock_path);
++            if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
++                (void)chmod(ctrl_sock_path, 0660);
++                fds[CTRL_FD].fd = sfd;
++                nfds = 3;
++            } else {
++                close(sfd);
++            }
++        }
++    }
+ 
+     fds[WAYLAND_FD].fd = wl_display_get_fd(display);
+     if (fds[WAYLAND_FD].fd == -1) {
+@@ -1304,7 +1329,7 @@ main(int argc, char **argv)
+ 
+     while (run_display) {
+         wl_display_flush(display);
+-        poll(fds, 2, -1);
++        poll(fds, nfds, -1);
+ 
+         if (fds[WAYLAND_FD].revents & POLLIN)
+             wl_display_dispatch(display);
+@@ -1329,6 +1354,42 @@ main(int argc, char **argv)
+             else if (si.ssi_signo == SIGPIPE)
+                 pipewarn();
+         }
++
++        if (nfds == 3 && (fds[CTRL_FD].revents & POLLIN)) {
++            char cbuf[64];
++            ssize_t cn;
++            while ((cn = recv(fds[CTRL_FD].fd, cbuf, sizeof(cbuf) - 1, 0)) > 0) {
++                cbuf[cn] = '\0';
++                uint32_t ts = (uint32_t)monotime();
++                if (strncmp(cbuf, "left", 4) == 0) {
++                    kbd_sel_move(&keyboard, -1, 0);
++                } else if (strncmp(cbuf, "right", 5) == 0) {
++                    kbd_sel_move(&keyboard, 1, 0);
++                } else if (strncmp(cbuf, "up", 2) == 0) {
++                    kbd_sel_move(&keyboard, 0, -1);
++                } else if (strncmp(cbuf, "down", 4) == 0) {
++                    kbd_sel_move(&keyboard, 0, 1);
++                } else if (strncmp(cbuf, "press", 5) == 0) {
++                    kbd_sel_press(&keyboard, ts);
++                } else if (strncmp(cbuf, "backspace", 9) == 0) {
++                    kbd_send_code(&keyboard, KEY_BACKSPACE, ts);
++                } else if (strncmp(cbuf, "space", 5) == 0) {
++                    kbd_send_code(&keyboard, KEY_SPACE, ts);
++                } else if (strncmp(cbuf, "shift", 5) == 0) {
++                    kbd_toggle_shift(&keyboard, ts);
++                } else if (strncmp(cbuf, "enter", 5) == 0) {
++                    kbd_send_code(&keyboard, KEY_ENTER, ts);
++                } else if (strncmp(cbuf, "close", 5) == 0) {
++                    run_display = false;
++                }
++            }
++        }
++    }
++
++    if (fds[CTRL_FD].fd >= 0) {
++        close(fds[CTRL_FD].fd);
++        if (ctrl_sock_path && ctrl_sock_path[0])
++            unlink(ctrl_sock_path);
+     }
+ 
+     if (fc_font_pattern) {

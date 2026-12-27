@@ -451,6 +451,15 @@ static void process_ctl_socket(pitvd_state_t *st)
         } else if (strncmp(buf, "toggle", 6) == 0) {
             st->mode = (st->mode == MODE_POINTER) ? MODE_UI : MODE_POINTER;
             trigger_rumble_all(st);
+        } else if (strncmp(buf, "osk_on", 6) == 0) {
+            for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
+                if (st->ctrls[i].fd >= 0) {
+                    pitvd_release_controller_keys(st, &st->ctrls[i]);
+                }
+            }
+            st->osk_active = true;
+        } else if (strncmp(buf, "osk_off", 7) == 0) {
+            st->osk_active = false;
         } else if (strncmp(buf, "reload", 6) == 0) {
             (void)pitv_config_load(&st->cfg, st->config_path);
         }
@@ -491,6 +500,27 @@ static bool process_signal(pitvd_state_t *st)
     return true;
 }
 
+static int send_ctl_datagram(const char *sock_path, const char *cmd)
+{
+    struct sockaddr_un addr;
+    int fd;
+
+    if (!sock_path || !cmd || strlen(sock_path) >= sizeof(addr.sun_path)) {
+        return 1;
+    }
+    fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        return 1;
+    }
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock_path);
+    ssize_t n = sendto(fd, cmd, strlen(cmd), 0,
+                       (struct sockaddr *)&addr, sizeof(addr));
+    close(fd);
+    return n > 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     pitvd_state_t st;
@@ -500,14 +530,16 @@ int main(int argc, char **argv)
     bool running = true;
 
     memset(&st, 0, sizeof(st));
-    st.config_path = PITVD_DEFAULT_CONFIG;
-    st.sock_path   = PITVD_DEFAULT_SOCK;
-    st.ctl_sock_fd = -1;
+    st.config_path   = PITVD_DEFAULT_CONFIG;
+    st.sock_path     = PITVD_DEFAULT_SOCK;
+    st.osk_sock_path = PITVD_DEFAULT_OSK_SOCK;
+    st.ctl_sock_fd   = -1;
     st.mode = MODE_UI; /* Starts on PiTV Launcher */
     for (int i = 0; i < PITVD_MAX_CONTROLLERS; i++) {
         pitvd_init_controller_slot(&st.ctrls[i]);
     }
 
+    const char *send_cmd = NULL;
     for (int i = 1; i < argc; i++) {
         if ((strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--config") == 0) &&
             i + 1 < argc) {
@@ -515,12 +547,18 @@ int main(int argc, char **argv)
         } else if ((strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--sock") == 0) &&
                    i + 1 < argc) {
             st.sock_path = argv[++i];
+        } else if (strcmp(argv[i], "--send") == 0 && i + 1 < argc) {
+            send_cmd = argv[++i];
         } else if (strcmp(argv[i], "--pointer") == 0) {
             st.mode = MODE_POINTER;
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: %s [-c /etc/pitv/mapping.conf] [-s /run/pitv/pitvd.sock] [--pointer]\n", argv[0]);
+            printf("Usage: %s [-c /etc/pitv/mapping.conf] [-s /run/pitv/pitvd.sock] [--pointer] [--send cmd]\n", argv[0]);
             return 0;
         }
+    }
+
+    if (send_cmd) {
+        return send_ctl_datagram(st.sock_path, send_cmd);
     }
 
     if (pitv_config_load(&st.cfg, st.config_path) < 0) {

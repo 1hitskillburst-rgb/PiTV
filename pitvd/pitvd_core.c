@@ -3,7 +3,48 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
+
+int pitvd_send_osk(pitvd_state_t *st, const char *cmd)
+{
+    if (!st || !cmd) {
+        return -1;
+    }
+    if (st->osk_hook) {
+        st->osk_hook(st->osk_ctx, cmd);
+        return 0;
+    }
+    if (!st->osk_sock_path || !st->osk_sock_path[0]) {
+        st->osk_active = false;
+        return -1;
+    }
+
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        st->osk_active = false;
+        return -1;
+    }
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(st->osk_sock_path) >= sizeof(addr.sun_path)) {
+        close(fd);
+        st->osk_active = false;
+        return -1;
+    }
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", st->osk_sock_path);
+    ssize_t n = sendto(fd, cmd, strlen(cmd), 0,
+                       (struct sockaddr *)&addr, sizeof(addr));
+    close(fd);
+    if (n <= 0) {
+        /* Keyboard exited or crashed — self-heal back to normal mode */
+        st->osk_active = false;
+        return -1;
+    }
+    return 0;
+}
 
 void pitvd_init_controller_slot(controller_t *c)
 {
@@ -138,6 +179,49 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
                          uint16_t code, int32_t value, uint64_t ts_ms)
 {
     bool down = (value != 0);
+
+    /* When the snapping on-screen keyboard is active, route face buttons
+     * straight to it (sticks still move the mouse; Guide still goes Home). */
+    if (st->osk_active && code != BTN_MODE && code != KEY_HOMEPAGE) {
+        switch (code) {
+        case BTN_SOUTH: /* A -> type highlighted key */
+            if (down && pitvd_send_osk(st, "press") == 0) return;
+            if (!down) return;
+            break;
+        case BTN_X: /* X -> Backspace */
+            if (down && pitvd_send_osk(st, "backspace") == 0) return;
+            if (!down) return;
+            break;
+        case BTN_EAST: /* B -> close OSK */
+            if (down) {
+                (void)pitvd_send_osk(st, "close");
+                st->osk_active = false;
+            }
+            return;
+        case BTN_Y: /* Y -> close OSK (self-heal to toggle if already gone) */
+            if (down) {
+                bool had = (pitvd_send_osk(st, "close") == 0);
+                st->osk_active = false;
+                if (had) return;
+                break;
+            }
+            return;
+        case BTN_START: /* Menu -> Enter (submit search/login) */
+            if (down && pitvd_send_osk(st, "enter") == 0) return;
+            if (!down) return;
+            break;
+        case BTN_TL2: /* LT -> toggle Shift */
+            if (down && pitvd_send_osk(st, "shift") == 0) return;
+            if (!down) return;
+            break;
+        case BTN_TR2: /* RT -> Space */
+            if (down && pitvd_send_osk(st, "space") == 0) return;
+            if (!down) return;
+            break;
+        default:
+            break;
+        }
+    }
 
     switch (code) {
     case BTN_TL: /* LB */
@@ -303,8 +387,14 @@ void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
             int32_t norm = pitv_normalize_axis(value, c->range_lt.min,
                                                c->range_lt.max, 0, 255);
             c->lt = norm;
-            handle_trigger_bool(st, &c->lt_active, &c->active_lt_code,
-                                st->cfg.key_lt, norm >= st->cfg.trigger_threshold);
+            bool now_act = norm >= st->cfg.trigger_threshold;
+            if (st->osk_active) {
+                if (now_act && !c->lt_active) (void)pitvd_send_osk(st, "shift");
+                c->lt_active = now_act;
+            } else {
+                handle_trigger_bool(st, &c->lt_active, &c->active_lt_code,
+                                    st->cfg.key_lt, now_act);
+            }
         }
         break;
     case ABS_RZ:
@@ -315,35 +405,65 @@ void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
             int32_t norm = pitv_normalize_axis(value, c->range_rt.min,
                                                c->range_rt.max, 0, 255);
             c->rt = norm;
-            handle_trigger_bool(st, &c->rt_active, &c->active_rt_code,
-                                st->cfg.key_rt, norm >= st->cfg.trigger_threshold);
+            bool now_act = norm >= st->cfg.trigger_threshold;
+            if (st->osk_active) {
+                if (now_act && !c->rt_active) (void)pitvd_send_osk(st, "space");
+                c->rt_active = now_act;
+            } else {
+                handle_trigger_bool(st, &c->rt_active, &c->active_rt_code,
+                                    st->cfg.key_rt, now_act);
+            }
         }
         break;
     case ABS_BRAKE: {
         int32_t norm = pitv_normalize_axis(value, c->range_lt.min,
                                            c->range_lt.max, 0, 255);
         c->lt = norm;
-        handle_trigger_bool(st, &c->lt_active, &c->active_lt_code,
-                            st->cfg.key_lt, norm >= st->cfg.trigger_threshold);
+        bool now_act = norm >= st->cfg.trigger_threshold;
+        if (st->osk_active) {
+            if (now_act && !c->lt_active) (void)pitvd_send_osk(st, "shift");
+            c->lt_active = now_act;
+        } else {
+            handle_trigger_bool(st, &c->lt_active, &c->active_lt_code,
+                                st->cfg.key_lt, now_act);
+        }
         break;
     }
     case ABS_GAS: {
         int32_t norm = pitv_normalize_axis(value, c->range_rt.min,
                                            c->range_rt.max, 0, 255);
         c->rt = norm;
-        handle_trigger_bool(st, &c->rt_active, &c->active_rt_code,
-                            st->cfg.key_rt, norm >= st->cfg.trigger_threshold);
+        bool now_act = norm >= st->cfg.trigger_threshold;
+        if (st->osk_active) {
+            if (now_act && !c->rt_active) (void)pitvd_send_osk(st, "space");
+            c->rt_active = now_act;
+        } else {
+            handle_trigger_bool(st, &c->rt_active, &c->active_rt_code,
+                                st->cfg.key_rt, now_act);
+        }
         break;
     }
     case ABS_HAT0X: {
         int32_t dir = (value > 0) ? 1 : ((value < 0) ? -1 : 0);
-        emit_dpad_axis(st, c, true, c->hat_x, dir, ts_ms);
+        if (st->osk_active) {
+            if (dir != c->hat_x && dir != 0) {
+                (void)pitvd_send_osk(st, dir < 0 ? "left" : "right");
+            }
+        } else {
+            emit_dpad_axis(st, c, true, c->hat_x, dir, ts_ms);
+        }
         c->hat_x = dir;
         break;
     }
     case ABS_HAT0Y: {
         int32_t dir = (value > 0) ? 1 : ((value < 0) ? -1 : 0);
-        emit_dpad_axis(st, c, false, c->hat_y, dir, ts_ms);
+        if (st->osk_active) {
+            if (dir != c->hat_y && dir != 0) {
+                (void)pitvd_send_osk(st, dir < 0 ? "up" : "down");
+            }
+        } else {
+            emit_dpad_axis(st, c, false, c->hat_y, dir, ts_ms);
+        }
         c->hat_y = dir;
         break;
     }
