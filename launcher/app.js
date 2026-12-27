@@ -379,7 +379,11 @@
     const el = document.getElementById("clock");
     if (!el) return;
     const d = new Date();
-    el.textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    el.textContent = d.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    });
   }
   updateClock();
   setInterval(updateClock, 15000);

@@ -136,7 +136,10 @@ write_status "pairing" "Pairing with ${DEV_NAME:-Xbox Controller}..." "$MAC" "Ke
 run_bt_session() {
     target_mac="$1"
     {
+        # Wait briefly for bluetoothctl to connect to bluetoothd before registering the agent
+        sleep 1
         printf 'agent NoInputNoOutput\n'
+        sleep 1
         printf 'default-agent\n'
         sleep 1
         printf 'trust %s\n' "$target_mac"
