@@ -390,9 +390,65 @@ static void handle_api_status(int fd)
     send_json(fd, 200, resp);
 }
 
+typedef struct {
+    char ssid[96];
+    char security[64];
+    int  signal;
+    bool active;
+    bool saved;
+} wifi_net_t;
+
+static void copy_str(char *dst, size_t dst_sz, const char *src)
+{
+    if (dst_sz == 0) return;
+    size_t n = strlen(src);
+    if (n >= dst_sz) n = dst_sz - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static int cmp_wifi_nets(const void *a, const void *b)
+{
+    const wifi_net_t *wa = (const wifi_net_t *)a;
+    const wifi_net_t *wb = (const wifi_net_t *)b;
+    if (wa->active != wb->active) return (int)wb->active - (int)wa->active;
+    if (wa->saved != wb->saved) return (int)wb->saved - (int)wa->saved;
+    return wb->signal - wa->signal;
+}
+
+static bool wifi_is_saved_in_list(const char saved_ssids[][96], size_t n_saved, const char *ssid)
+{
+    for (size_t i = 0; i < n_saved; i++) {
+        if (strcmp(saved_ssids[i], ssid) == 0) return true;
+    }
+    return false;
+}
+
 static void handle_api_wifi_list(int fd)
 {
     char out[CMD_OUT_SZ];
+    char saved_out[CMD_OUT_SZ];
+    char saved_ssids[64][96];
+    size_t n_saved = 0;
+
+    const char *saved_argv[] = {
+        "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", NULL
+    };
+    if (run_cmd_capture(saved_argv, saved_out, sizeof(saved_out)) == 0) {
+        char *ssave = NULL;
+        char *sline = strtok_r(saved_out, "\n", &ssave);
+        while (sline && n_saved < 64) {
+            char sflds[2][256];
+            if (nmcli_split_escaped(sline, sflds, 2) == 2 &&
+                strcmp(sflds[1], "802-11-wireless") == 0 &&
+                sflds[0][0] != '\0') {
+                copy_str(saved_ssids[n_saved], sizeof(saved_ssids[n_saved]), sflds[0]);
+                n_saved++;
+            }
+            sline = strtok_r(NULL, "\n", &ssave);
+        }
+    }
+
     const char *argv[] = {
         "nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
         "dev", "wifi", "list", NULL
@@ -402,30 +458,65 @@ static void handle_api_wifi_list(int fd)
         return;
     }
 
+    /* Deduplicate by SSID (mesh routers / 2.4+5 GHz emit multiple BSSIDs per name).
+     * Keep active row or strongest signal per SSID. */
+    wifi_net_t nets[64];
+    size_t n_nets = 0;
+    char *save = NULL;
+    char *line = strtok_r(out, "\n", &save);
+    while (line) {
+        char flds[4][256];
+        if (nmcli_split_escaped(line, flds, 4) == 4 && flds[1][0] != '\0') {
+            char ssid_key[96];
+            copy_str(ssid_key, sizeof(ssid_key), flds[1]);
+            bool act = (flds[0][0] == '*');
+            int sig = atoi(flds[2]);
+            int found = -1;
+            for (size_t i = 0; i < n_nets; i++) {
+                if (strcmp(nets[i].ssid, ssid_key) == 0) {
+                    found = (int)i;
+                    break;
+                }
+            }
+            if (found >= 0) {
+                if ((act && !nets[found].active) ||
+                    (act == nets[found].active && sig > nets[found].signal)) {
+                    nets[found].active = act;
+                    if (act) nets[found].saved = true;
+                    nets[found].signal = sig;
+                    copy_str(nets[found].security, sizeof(nets[found].security), flds[3]);
+                }
+            } else if (n_nets < 64) {
+                wifi_net_t *wn = &nets[n_nets++];
+                copy_str(wn->ssid, sizeof(wn->ssid), ssid_key);
+                copy_str(wn->security, sizeof(wn->security), flds[3]);
+                wn->signal = sig;
+                wn->active = act;
+                wn->saved = act || wifi_is_saved_in_list(saved_ssids, n_saved, wn->ssid);
+            }
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+
+    if (n_nets > 1) {
+        qsort(nets, n_nets, sizeof(nets[0]), cmp_wifi_nets);
+    }
+
     char resp[CMD_OUT_SZ];
     size_t pos = 0;
     sb_appendf(resp, sizeof(resp), &pos, "[");
-
-    char *save = NULL;
-    char *line = strtok_r(out, "\n", &save);
-    bool first = true;
-    while (line && pos + 512 < sizeof(resp)) {
-        char flds[4][256];
-        if (nmcli_split_escaped(line, flds, 4) == 4 && flds[1][0] != '\0') {
-            char ssid_e[512] = {0};
-            char sec_e[256] = {0};
-            size_t p1 = 0, p2 = 0;
-            json_append_escaped(ssid_e, sizeof(ssid_e), &p1, flds[1]);
-            json_append_escaped(sec_e, sizeof(sec_e), &p2, flds[3]);
-            int sig = atoi(flds[2]);
-            sb_appendf(resp, sizeof(resp), &pos,
-                       "%s{\"active\":%s,\"ssid\":\"%s\",\"signal\":%d,\"security\":\"%s\"}",
-                       first ? "" : ",",
-                       (flds[0][0] == '*') ? "true" : "false",
-                       ssid_e, sig, sec_e);
-            first = false;
-        }
-        line = strtok_r(NULL, "\n", &save);
+    for (size_t i = 0; i < n_nets && pos + 512 < sizeof(resp); i++) {
+        char ssid_e[256] = {0};
+        char sec_e[160] = {0};
+        size_t p1 = 0, p2 = 0;
+        json_append_escaped(ssid_e, sizeof(ssid_e), &p1, nets[i].ssid);
+        json_append_escaped(sec_e, sizeof(sec_e), &p2, nets[i].security);
+        sb_appendf(resp, sizeof(resp), &pos,
+                   "%s{\"active\":%s,\"saved\":%s,\"ssid\":\"%s\",\"signal\":%d,\"security\":\"%s\"}",
+                   i == 0 ? "" : ",",
+                   nets[i].active ? "true" : "false",
+                   nets[i].saved ? "true" : "false",
+                   ssid_e, nets[i].signal, sec_e);
     }
     sb_appendf(resp, sizeof(resp), &pos, "]");
     send_json(fd, 200, resp);
@@ -454,10 +545,26 @@ static void handle_api_wifi_connect(int fd, const char *body)
         };
         rc = run_cmd_capture_timeout(argv, out, sizeof(out), 20000, false);
     } else {
-        const char *argv[] = {
-            "nmcli", "-w", "15", "dev", "wifi", "connect", ssid, NULL
+        /* Try saved NetworkManager profile first (no password re-entry needed) */
+        const char *up_argv[] = {
+            "nmcli", "-w", "15", "connection", "up", "id", ssid, NULL
         };
-        rc = run_cmd_capture_timeout(argv, out, sizeof(out), 20000, false);
+        rc = run_cmd_capture_timeout(up_argv, out, sizeof(out), 20000, false);
+        if (rc != 0) {
+            const char *argv[] = {
+                "nmcli", "-w", "15", "dev", "wifi", "connect", ssid, NULL
+            };
+            rc = run_cmd_capture_timeout(argv, out, sizeof(out), 20000, false);
+        }
+    }
+
+    /* Persist autoconnect so saved networks reconnect automatically on boot */
+    if (rc == 0) {
+        char mod_out[256];
+        const char *mod_argv[] = {
+            "nmcli", "connection", "modify", ssid, "connection.autoconnect", "yes", NULL
+        };
+        (void)run_cmd_capture_timeout(mod_argv, mod_out, sizeof(mod_out), 5000, false);
     }
 
     /* Clear sensitive passphrase from stack */
@@ -466,11 +573,27 @@ static void handle_api_wifi_connect(int fd, const char *body)
     char esc[1024] = {0};
     size_t p = 0;
     json_append_escaped(esc, sizeof(esc), &p,
-                        rc == 0 ? "Connected" : (out[0] ? out : "Connection failed"));
+                        rc == 0 ? "Connected & saved" : (out[0] ? out : "Connection failed"));
     char resp[1280];
     snprintf(resp, sizeof(resp), "{\"ok\":%s,\"message\":\"%s\"}",
              rc == 0 ? "true" : "false", esc);
     send_json(fd, rc == 0 ? 200 : 400, resp);
+}
+
+static void handle_api_wifi_forget(int fd, const char *body)
+{
+    char ssid[96] = {0};
+    char out[1024] = {0};
+    if (!json_find_object_str(body, "ssid", ssid, sizeof(ssid)) ||
+        !is_safe_text(ssid, 64) || ssid[0] == '-') {
+        send_json(fd, 400, "{\"ok\":false,\"error\":\"invalid ssid\"}");
+        return;
+    }
+    const char *argv[] = { "nmcli", "connection", "delete", "id", ssid, NULL };
+    int rc = run_cmd_capture_timeout(argv, out, sizeof(out), 10000, false);
+    send_json(fd, rc == 0 ? 200 : 400,
+              rc == 0 ? "{\"ok\":true,\"message\":\"Network forgotten\"}"
+                      : "{\"ok\":false,\"error\":\"Could not forget network\"}");
 }
 
 static void handle_api_bt_list(int fd)
@@ -1382,6 +1505,8 @@ static void handle_client(int cfd, ctl_server_t *srv)
             handle_api_wifi_list(cfd);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/wifi/connect") == 0) {
             handle_api_wifi_connect(cfd, body);
+        } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/wifi/forget") == 0) {
+            handle_api_wifi_forget(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth") == 0) {
             handle_api_bt_list(cfd);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth/pair-status") == 0) {

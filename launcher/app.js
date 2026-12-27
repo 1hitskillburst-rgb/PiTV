@@ -948,20 +948,93 @@
       }
       nets.forEach((n) => {
         const row = document.createElement("div");
-        row.className = "list-row";
+        row.className = "list-row" + (n.active ? " diag-ok" : "");
         const info = document.createElement("div");
-        info.textContent = (n.active ? "● " : "") + n.ssid + " (" + n.signal + "% • " + (n.security || "Open") + ")";
-        const btn = document.createElement("button");
-        btn.className = "btn btn-sm focusable";
-        btn.textContent = n.active ? "Connected" : "Connect";
-        btn.onclick = () => {
-          selectedSsid = n.ssid;
-          document.getElementById("wifi-target-label").textContent = "Connect to " + n.ssid + ":";
-          document.getElementById("wifi-pass").value = "";
-          document.getElementById("wifi-form").hidden = false;
-          document.getElementById("wifi-pass").focus();
-        };
-        row.append(info, btn);
+        const title = document.createElement("strong");
+        title.textContent = n.ssid + " ";
+        const meta = document.createElement("span");
+        meta.className = "hint";
+        const tags = [];
+        if (n.active) tags.push("Connected");
+        else if (n.saved) tags.push("Saved");
+        tags.push(n.signal + "%");
+        if (n.security) tags.push(n.security);
+        meta.textContent = tags.join(" • ");
+        info.append(title, meta);
+
+        const btns = document.createElement("div");
+        btns.className = "btn-row";
+
+        if (n.active) {
+          const forget = document.createElement("button");
+          forget.className = "btn btn-sm btn-danger focusable";
+          forget.textContent = "Forget";
+          forget.onclick = async () => {
+            try {
+              await api("/api/wifi/forget", { method: "POST", body: JSON.stringify({ ssid: n.ssid }) });
+              msg.textContent = "Forgot " + n.ssid;
+              loadWifi();
+              refreshStatus();
+            } catch (e) {
+              msg.textContent = "Could not forget: " + e.message;
+            }
+          };
+          btns.appendChild(forget);
+        } else if (n.saved) {
+          const conn = document.createElement("button");
+          conn.className = "btn btn-sm btn-primary focusable";
+          conn.textContent = "Connect";
+          conn.onclick = async () => {
+            msg.textContent = "Connecting to saved network " + n.ssid + "...";
+            try {
+              const r = await api("/api/wifi/connect", {
+                method: "POST",
+                body: JSON.stringify({ ssid: n.ssid, password: "" })
+              });
+              msg.textContent = r.ok ? "Connected to " + n.ssid : (r.message || "Connection failed");
+              loadWifi();
+              refreshStatus();
+            } catch (e) {
+              msg.textContent = "Connection failed: " + e.message;
+            }
+          };
+          const editPw = document.createElement("button");
+          editPw.className = "btn btn-sm focusable";
+          editPw.textContent = "Password";
+          editPw.onclick = () => {
+            selectedSsid = n.ssid;
+            document.getElementById("wifi-target-label").textContent = "New password for " + n.ssid + ":";
+            document.getElementById("wifi-pass").value = "";
+            document.getElementById("wifi-form").hidden = false;
+            document.getElementById("wifi-pass").focus();
+          };
+          const forget = document.createElement("button");
+          forget.className = "btn btn-sm btn-danger focusable";
+          forget.textContent = "Forget";
+          forget.onclick = async () => {
+            try {
+              await api("/api/wifi/forget", { method: "POST", body: JSON.stringify({ ssid: n.ssid }) });
+              msg.textContent = "Forgot " + n.ssid;
+              loadWifi();
+            } catch (e) {
+              msg.textContent = "Could not forget: " + e.message;
+            }
+          };
+          btns.append(conn, editPw, forget);
+        } else {
+          const btn = document.createElement("button");
+          btn.className = "btn btn-sm focusable";
+          btn.textContent = "Connect";
+          btn.onclick = () => {
+            selectedSsid = n.ssid;
+            document.getElementById("wifi-target-label").textContent = "Connect to " + n.ssid + ":";
+            document.getElementById("wifi-pass").value = "";
+            document.getElementById("wifi-form").hidden = false;
+            document.getElementById("wifi-pass").focus();
+          };
+          btns.appendChild(btn);
+        }
+        row.append(info, btns);
         list.appendChild(row);
       });
     } catch (e) {

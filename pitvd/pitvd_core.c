@@ -184,9 +184,23 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
      * straight to it (sticks still move the mouse; Guide still goes Home). */
     if (st->osk_active && code != BTN_MODE && code != KEY_HOMEPAGE) {
         switch (code) {
-        case BTN_SOUTH: /* A -> type highlighted key */
-            if (down && pitvd_send_osk(st, "press") == 0) return;
-            if (!down) return;
+        case BTN_SOUTH: /* A -> click if mouse moved recently, else type highlighted key */
+            if (!down) {
+                if (c->active_a_code != 0) {
+                    release_active_key(st, &c->active_a_code);
+                }
+                return;
+            }
+            if (st->last_stick_move_ms > st->last_dpad_ms &&
+                ts_ms >= st->last_stick_move_ms &&
+                (ts_ms - st->last_stick_move_ms) <= 5000ULL) {
+                /* Let user click YouTube autofill suggestions / links while OSK stays open */
+                release_active_key(st, &c->active_a_code);
+                c->active_a_code = BTN_LEFT;
+                uinput_send_key(&st->uinput, BTN_LEFT, 1);
+                return;
+            }
+            if (pitvd_send_osk(st, "press") == 0) return;
             break;
         case BTN_X: /* X -> Backspace */
             if (down && pitvd_send_osk(st, "backspace") == 0) return;
@@ -447,6 +461,7 @@ void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
         int32_t dir = (value > 0) ? 1 : ((value < 0) ? -1 : 0);
         if (st->osk_active) {
             if (dir != c->hat_x && dir != 0) {
+                st->last_dpad_ms = ts_ms;
                 (void)pitvd_send_osk(st, dir < 0 ? "left" : "right");
             }
         } else {
@@ -459,6 +474,7 @@ void pitvd_handle_abs(pitvd_state_t *st, controller_t *c,
         int32_t dir = (value > 0) ? 1 : ((value < 0) ? -1 : 0);
         if (st->osk_active) {
             if (dir != c->hat_y && dir != 0) {
+                st->last_dpad_ms = ts_ms;
                 (void)pitvd_send_osk(st, dir < 0 ? "up" : "down");
             }
         } else {

@@ -220,7 +220,19 @@ static void test_state_machine(void)
     assert(strcmp(last_osk, "up") == 0);
     pitvd_handle_button(&st, c, BTN_SOUTH, 1, 140);
     assert(strcmp(last_osk, "press") == 0);
-    pitvd_handle_button(&st, c, BTN_X, 1, 150);
+    /* Moving the Left Stick after D-Pad lets A click YouTube autofill suggestions */
+    last_osk[0] = '\0';
+    st.last_stick_move_ms = 145;
+    pitvd_handle_button(&st, c, BTN_SOUTH, 1, 146);
+    assert(has_ev(&log, EV_KEY, BTN_LEFT, 1) && last_osk[0] == '\0');
+    pitvd_handle_button(&st, c, BTN_SOUTH, 0, 147);
+    assert(has_ev(&log, EV_KEY, BTN_LEFT, 0));
+    /* Using D-Pad again hands A right back to typing */
+    pitvd_handle_abs(&st, c, ABS_HAT0X, 0, 148);
+    pitvd_handle_abs(&st, c, ABS_HAT0X, -1, 149);
+    pitvd_handle_button(&st, c, BTN_SOUTH, 1, 150);
+    assert(strcmp(last_osk, "press") == 0);
+    pitvd_handle_button(&st, c, BTN_X, 1, 151);
     assert(strcmp(last_osk, "backspace") == 0);
     pitvd_handle_button(&st, c, BTN_START, 1, 160);
     assert(strcmp(last_osk, "enter") == 0);

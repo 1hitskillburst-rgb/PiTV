@@ -458,6 +458,7 @@ static void process_ctl_socket(pitvd_state_t *st)
                 }
             }
             st->osk_active = true;
+            st->last_dpad_ms = now_ms();
         } else if (strncmp(buf, "osk_off", 7) == 0) {
             st->osk_active = false;
         } else if (strncmp(buf, "reload", 6) == 0) {
