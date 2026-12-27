@@ -33,7 +33,12 @@ jobs:
             echo "::error::$(printf '%s' "$out" | tr '\n' ' ' | head -c 500)"
             exit 2
           fi
-          ./pitv-ctl/pitv-ctl-test
+          if ! out="$(./pitv-ctl/pitv-ctl-test 2>&1)"; then
+            echo "$out"
+            echo "::error::$(printf '%s' "$out" | tr '\n' ' ' | head -c 1000)"
+            exit 3
+          fi
+          echo "$out"
 
       - name: Lint shell scripts
         run: |
