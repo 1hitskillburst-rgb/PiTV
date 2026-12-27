@@ -108,7 +108,10 @@ apt-get install -y --no-install-recommends $PKGS
 # so OSK renders ABOVE true --kiosk fullscreen Brave on labwc and snaps keys
 # with the Xbox D-Pad like a Firestick remote.
 WVKBD_PIN="a7a1d7fd0af0a0bb0bb5e193eb849078ad9095a6"
-if ! { [ -x /usr/local/bin/wvkbd-mobintl ] && grep -qa WVKBD_CTRL_SOCK /usr/local/bin/wvkbd-mobintl; }; then
+WVKBD_PATCH="$REPO_DIR/patches/wvkbd-dpad.patch"
+WVKBD_STAMP="/etc/pitv/.wvkbd-patch.sha256"
+WVKBD_HASH="$(sha256sum "$WVKBD_PATCH" | awk '{print $1}')"
+if ! { [ -x /usr/local/bin/wvkbd-mobintl ] && [ -f "$WVKBD_STAMP" ] && [ "$(cat "$WVKBD_STAMP" 2>/dev/null || true)" = "$WVKBD_HASH" ]; }; then
     echo "==> Building overlay + D-Pad snapping wvkbd-mobintl (${WVKBD_PIN})..."
     apt-get install -y --no-install-recommends \
         libcairo2-dev libpango1.0-dev libwayland-dev libxkbcommon-dev \
@@ -118,9 +121,11 @@ if ! { [ -x /usr/local/bin/wvkbd-mobintl ] && grep -qa WVKBD_CTRL_SOCK /usr/loca
        git -C "$WVKBD_TMP" remote add origin https://github.com/jjsullivan5196/wvkbd.git && \
        git -C "$WVKBD_TMP" fetch -q --depth 1 origin "$WVKBD_PIN" && \
        git -C "$WVKBD_TMP" checkout -q --detach FETCH_HEAD && \
-       patch -d "$WVKBD_TMP" -p1 < "$REPO_DIR/patches/wvkbd-dpad.patch" && \
+       patch -d "$WVKBD_TMP" -p1 < "$WVKBD_PATCH" && \
        make -C "$WVKBD_TMP" LAYOUT=mobintl wvkbd-mobintl; then
         install -m 0755 "$WVKBD_TMP/wvkbd-mobintl" /usr/local/bin/wvkbd-mobintl
+        install -d -m 0755 /etc/pitv
+        printf '%s\n' "$WVKBD_HASH" > "$WVKBD_STAMP"
     else
         echo "Warning: failed to build patched wvkbd-mobintl; falling back to existing binary." >&2
     fi

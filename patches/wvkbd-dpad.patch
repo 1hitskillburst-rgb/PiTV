@@ -1,5 +1,5 @@
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..51c8ea6 100644
+index ea3be7e..542a0e3 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -43,6 +43,8 @@ kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index)
@@ -11,7 +11,15 @@ index ea3be7e..51c8ea6 100644
      kbd_draw_layout(kb);
  }
  
-@@ -679,6 +681,16 @@ kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
+@@ -650,6 +652,7 @@ kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
+                 label);
+     struct clr_scheme *scheme = &kb->schemes[k->scheme];
+ 
++    drw_fill_rectangle(kb->surf, kb->schemes[0].bg, k->x, k->y, k->w, k->h, 0);
+     switch (type) {
+     case None:
+     case Unpress:
+@@ -679,6 +682,16 @@ kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
      }
  
  
@@ -28,7 +36,7 @@ index ea3be7e..51c8ea6 100644
      if (kb->show_popup && (type == Press || type == Unpress)) {
          kbd_clear_last_popup(kb);
  
-@@ -707,6 +719,7 @@ kbd_draw_layout(struct kbd *kb)
+@@ -707,6 +720,7 @@ kbd_draw_layout(struct kbd *kb)
      struct key *next_key = kb->layout->keys;
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
@@ -36,7 +44,7 @@ index ea3be7e..51c8ea6 100644
  
      if (kb->corner_radius > 0) {
          drw_do_clear(d, 0, 0, kb->w, kb->h);
-@@ -812,3 +825,157 @@ monotime()
+@@ -812,3 +826,155 @@ monotime()
  
      return (spec.tv_sec * 1000 + spec.tv_nsec / 1000000);
  }
@@ -109,20 +117,18 @@ index ea3be7e..51c8ea6 100644
 +            bool in_dir = (dx > 0) ? (ddx > 4) : (ddx < -4);
 +            int primary = ddx < 0 ? -ddx : ddx;
 +            int ortho = ddy < 0 ? -ddy : ddy;
++            bool same_row = ortho < (int)(cur->h / 2 + 4);
 +            if (in_dir) {
-+                double sc = (double)primary + (double)ortho * 3.0;
++                double sc = same_row ? (double)primary : ((double)primary + (double)ortho * 12.0);
 +                if (sc < best_score) {
 +                    best_score = sc;
 +                    best = k;
 +                }
-+            } else {
-+                /* Same-row wrap candidate */
-+                if (ortho < (int)(cur->h / 2 + 6)) {
-+                    double wsc = (double)primary;
-+                    if (wsc > wrap_score) {
-+                        wrap_score = wsc;
-+                        wrap = k;
-+                    }
++            } else if (same_row) {
++                double wsc = (double)primary;
++                if (wsc > wrap_score) {
++                    wrap_score = wsc;
++                    wrap = k;
 +                }
 +            }
 +        } else if (dy != 0) {
@@ -130,13 +136,13 @@ index ea3be7e..51c8ea6 100644
 +            int primary = ddy < 0 ? -ddy : ddy;
 +            int ortho = ddx < 0 ? -ddx : ddx;
 +            if (in_dir) {
-+                double sc = (double)primary + (double)ortho * 2.2;
++                double sc = (double)primary + (double)ortho * 1.8;
 +                if (sc < best_score) {
 +                    best_score = sc;
 +                    best = k;
 +                }
 +            } else {
-+                double wsc = (double)primary - (double)ortho * 2.2;
++                double wsc = (double)primary - (double)ortho * 1.8;
 +                if (wsc > wrap_score) {
 +                    wrap_score = wsc;
 +                    wrap = k;
@@ -219,7 +225,7 @@ index f1cf4c0..2b13885 100644
  uint8_t kbd_get_rows(struct layout *l);
  double kbd_get_row_length(struct key *k);
 diff --git a/main.c b/main.c
-index 221fecc..a493de0 100644
+index 221fecc..032fce5 100644
 --- a/main.c
 +++ b/main.c
 @@ -11,6 +11,9 @@
@@ -232,7 +238,11 @@ index 221fecc..a493de0 100644
  #include <poll.h>
  #include <unistd.h>
  #include <wayland-client-protocol.h>
-@@ -1276,11 +1279,33 @@ main(int argc, char **argv)
+@@ -1273,14 +1276,38 @@ main(int argc, char **argv)
+             pango_font_description_from_string(schemes[i].font);
+     }
+ 
++    if (getenv("WVKBD_CTRL_SOCK")) keyboard.show_popup = false;
      if (!hidden)
          show();
  
@@ -257,6 +267,7 @@ index 221fecc..a493de0 100644
 +            snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", ctrl_sock_path);
 +            if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
 +                (void)chmod(ctrl_sock_path, 0660);
++                keyboard.show_popup = false;
 +                fds[CTRL_FD].fd = sfd;
 +                nfds = 3;
 +            } else {
@@ -267,7 +278,7 @@ index 221fecc..a493de0 100644
  
      fds[WAYLAND_FD].fd = wl_display_get_fd(display);
      if (fds[WAYLAND_FD].fd == -1) {
-@@ -1304,7 +1329,7 @@ main(int argc, char **argv)
+@@ -1304,7 +1331,7 @@ main(int argc, char **argv)
  
      while (run_display) {
          wl_display_flush(display);
@@ -276,7 +287,7 @@ index 221fecc..a493de0 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1329,6 +1354,42 @@ main(int argc, char **argv)
+@@ -1329,6 +1356,42 @@ main(int argc, char **argv)
              else if (si.ssi_signo == SIGPIPE)
                  pipewarn();
          }

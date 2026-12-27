@@ -41,10 +41,10 @@ else
     if "$OSK_BIN" -h 2>&1 | grep -q -- '--wayland-layer'; then
         WVKBD_CTRL_SOCK="$OSK_SOCK" "$OSK_BIN" \
             --wayland-layer overlay --non-exclusive -L 280 \
-            --bg 1b0308 --fg 320912 --fg-sp 47101c --press ffffff --text ffffff >/dev/null 2>&1 &
+            --bg 1b0308 --fg 320912 --fg-sp 47101c --press 8b1a30 --text ffffff >/dev/null 2>&1 &
     else
         "$OSK_BIN" -L 280 \
-            --bg 1b0308 --fg 320912 --fg-sp 47101c --press ffffff --text ffffff >/dev/null 2>&1 &
+            --bg 1b0308 --fg 320912 --fg-sp 47101c --press 8b1a30 --text ffffff >/dev/null 2>&1 &
     fi
     # Tell pitvd to enter Firestick-style D-Pad OSK snapping mode once socket is up
     i=0
