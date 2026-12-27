@@ -55,11 +55,11 @@ fi
 # Note:
 # - --enable-zero-copy is omitted (VideoCore VII crashes/invisible cursor planes).
 # - --disable-features=Vulkan avoids Ozone-Wayland Vulkan init errors.
-# - --start-maximized (paired with labwc decoration=none + border.width=0) is used
-#   instead of --start-fullscreen/--kiosk because Debian's wvkbd 0.15 maps to the
-#   Wayland 'top' layer, which renders BEHIND fullscreen windows in labwc.
-#   Maximized keeps Brave edge-to-edge, keeps tabs/extensions visible, AND lets
-#   wvkbd-mobintl pop up in front of Brave every time.
+# - --kiosk hides all Brave tabs/URL/chrome so PiTV feels like a true TV OS.
+#   install.sh builds upstream wvkbd-mobintl with --wayland-layer overlay so
+#   the on-screen keyboard renders cleanly ABOVE true fullscreen kiosk Brave.
+#   Use Menu/Start (Ctrl+1) to jump back to PiTV Home, LB+Menu (Ctrl+W) to
+#   close an app tab, and Guide to open the Quick Menu or Brave Extensions.
 # - --force-device-scale-factor is only applied when PITV_SCALE_FACTOR != 1/1.0
 #   (fractional values like 1.25 on 1360x768 cause .4px Wayland edge seams).
 SCALE_FLAG=""
@@ -78,7 +78,7 @@ while :; do
         --ozone-platform=wayland \
         --disable-features=Vulkan \
         --force-dark-mode \
-        --start-maximized \
+        --kiosk \
         --noerrdialogs \
         --disable-infobars \
         --no-first-run \

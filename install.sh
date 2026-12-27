@@ -104,6 +104,28 @@ systemd-zram-generator gcc make libc6-dev linux-libc-dev util-linux"
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $PKGS
 
+# Build upstream wvkbd-mobintl (overlay layer support) so OSK renders ABOVE
+# true --kiosk fullscreen Brave on labwc. Debian's packaged wvkbd 0.15 hardcodes
+# the 'top' layer, which labwc draws behind fullscreen windows.
+WVKBD_PIN="a7a1d7fd0af0a0bb0bb5e193eb849078ad9095a6"
+if ! { [ -x /usr/local/bin/wvkbd-mobintl ] && /usr/local/bin/wvkbd-mobintl -h 2>&1 | grep -q -- '--wayland-layer'; }; then
+    echo "==> Building overlay-capable wvkbd-mobintl (${WVKBD_PIN})..."
+    apt-get install -y --no-install-recommends \
+        libcairo2-dev libpango1.0-dev libwayland-dev libxkbcommon-dev \
+        wayland-protocols pkg-config git
+    WVKBD_TMP="$(mktemp -d /tmp/pitv-wvkbd.XXXXXX)"
+    if git init -q "$WVKBD_TMP" && \
+       git -C "$WVKBD_TMP" remote add origin https://github.com/jjsullivan5196/wvkbd.git && \
+       git -C "$WVKBD_TMP" fetch -q --depth 1 origin "$WVKBD_PIN" && \
+       git -C "$WVKBD_TMP" checkout -q --detach FETCH_HEAD && \
+       make -C "$WVKBD_TMP" LAYOUT=mobintl wvkbd-mobintl; then
+        install -m 0755 "$WVKBD_TMP/wvkbd-mobintl" /usr/local/bin/wvkbd-mobintl
+    else
+        echo "Warning: failed to build upstream wvkbd-mobintl; falling back to distro wvkbd." >&2
+    fi
+    rm -rf "$WVKBD_TMP"
+fi
+
 if [ "$PITV_WIDEVINE" -eq 1 ]; then
     if apt-cache show libwidevinecdm0 >/dev/null 2>&1; then
         apt-get install -y --no-install-recommends libwidevinecdm0 || true

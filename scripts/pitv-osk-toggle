@@ -17,9 +17,11 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] || [ ! -S "${RUNTIME_DIR}/${WAYLAND_DISPLAY:-}"
 fi
 
 OSK_BIN=""
-for cand in wvkbd-mobintl wvkbd; do
-    if command -v "$cand" >/dev/null 2>&1; then
+OSK_NAME=""
+for cand in /usr/local/bin/wvkbd-mobintl /usr/bin/wvkbd-mobintl /usr/local/bin/wvkbd /usr/bin/wvkbd; do
+    if [ -x "$cand" ]; then
         OSK_BIN="$cand"
+        OSK_NAME="$(basename "$cand")"
         break
     fi
 done
@@ -28,8 +30,14 @@ if [ -z "$OSK_BIN" ]; then
     exit 0
 fi
 
-if pgrep -x "$OSK_BIN" >/dev/null 2>&1; then
-    pkill -x "$OSK_BIN" || true
+if pgrep -x "$OSK_NAME" >/dev/null 2>&1; then
+    pkill -x "$OSK_NAME" || true
 else
-    "$OSK_BIN" -L 280 --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+    if "$OSK_BIN" -h 2>&1 | grep -q -- '--wayland-layer'; then
+        "$OSK_BIN" --wayland-layer overlay --non-exclusive -L 280 \
+            --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+    else
+        "$OSK_BIN" -L 280 \
+            --bg 141923 --fg 1c2433 --fg-sp 263145 --press 3b82f6 --text f3f6fb >/dev/null 2>&1 &
+    fi
 fi

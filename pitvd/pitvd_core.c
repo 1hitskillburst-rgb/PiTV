@@ -227,9 +227,13 @@ void pitvd_handle_button(pitvd_state_t *st, controller_t *c,
         }
         break;
 
-    case BTN_START: /* Menu -> Launcher Home */
+    case BTN_START: /* Menu -> Return to PiTV Home tab (Ctrl+1) or LB+Menu to close tab (Ctrl+W) */
         if (down) {
-            uinput_tap_combo(&st->uinput, KEY_LEFTALT, KEY_HOME);
+            if (c->lb_held) {
+                uinput_tap_combo(&st->uinput, KEY_LEFTCTRL, KEY_W);
+            } else {
+                uinput_tap_combo(&st->uinput, KEY_LEFTCTRL, KEY_1);
+            }
         }
         break;
 
