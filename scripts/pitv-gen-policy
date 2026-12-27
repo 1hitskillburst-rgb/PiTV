@@ -59,10 +59,6 @@ cat > "${POLICY_FILE}.tmp" <<EOF
   "SuppressUnsupportedOSWarning": true,
   "HomepageLocation": "${HOME_URL}",
   "HomepageIsNewTabPage": false,
-  "RestoreOnStartup": 4,
-  "RestoreOnStartupURLs": [
-    "${HOME_URL}"
-  ],
   "ExtensionInstallForcelist": [
 ${EXT_JSON}
   ]

@@ -537,6 +537,128 @@ static bool json_has_substring(const char *s, const char *needle)
     return s && needle && strstr(s, needle) != NULL;
 }
 
+static const char *lookup_known_ext_name(const char *id)
+{
+    if (strcmp(id, "mnjggcdmjocbbbhaepdhchncahnbgone") == 0) return "SponsorBlock";
+    if (strcmp(id, "gebbhagfogifgggkldgodflihgfeippi") == 0) return "Return YouTube Dislike";
+    if (strcmp(id, "gkeojjjcdcopjkbelgbcpckplegclfeg") == 0) return "AdGuard Extra";
+    if (strcmp(id, "bgnkhhnnamicmpeenaelnjfhikgbkllg") == 0) return "AdGuard AdBlocker";
+    if (strcmp(id, "ddkjiahejlhfcafbddmgiahcphecmpfh") == 0) return "uBlock Origin Lite";
+    if (strcmp(id, "cjpalhdlnbpafiamejdnhcphjbkeiagm") == 0) return "uBlock Origin";
+    return NULL;
+}
+
+static bool is_valid_ext_id(const char *s)
+{
+    size_t len = strlen(s);
+    if (len != 32) return false;
+    for (size_t i = 0; i < len; i++) {
+        if (s[i] < 'a' || s[i] > 'p') return false;
+    }
+    return true;
+}
+
+static bool ext_is_managed(const char *id)
+{
+    FILE *fp = fopen("/etc/pitv/extensions.conf", "r");
+    if (!fp) return false;
+    char line[256];
+    bool found = false;
+    while (fgets(line, sizeof(line), fp)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == '\n' || *p == '\0') continue;
+        if (strncmp(p, id, 32) == 0) {
+            found = true;
+            break;
+        }
+    }
+    fclose(fp);
+    return found;
+}
+
+static void handle_api_extensions_list(int fd)
+{
+    const char *base = "/var/lib/pitv/brave-profile/Default/Extensions";
+    DIR *d = opendir(base);
+    if (!d) {
+        send_json(fd, 200, "[]");
+        return;
+    }
+
+    char resp[CMD_OUT_SZ];
+    size_t pos = 0;
+    sb_appendf(resp, sizeof(resp), &pos, "[");
+    bool first = true;
+
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL && pos + 768 < sizeof(resp)) {
+        if (!is_valid_ext_id(ent->d_name)) continue;
+
+        char id_dir[384];
+        snprintf(id_dir, sizeof(id_dir), "%s/%s", base, ent->d_name);
+        DIR *vd = opendir(id_dir);
+        if (!vd) continue;
+
+        char best_ver[64] = {0};
+        struct dirent *ve;
+        while ((ve = readdir(vd)) != NULL) {
+            if (ve->d_name[0] == '.') continue;
+            if (strlen(ve->d_name) < sizeof(best_ver)) {
+                snprintf(best_ver, sizeof(best_ver), "%s", ve->d_name);
+            }
+        }
+        closedir(vd);
+        if (best_ver[0] == '\0') continue;
+
+        char mpath[512];
+        snprintf(mpath, sizeof(mpath), "%s/%s/manifest.json", id_dir, best_ver);
+        char name[260] = {0};
+        char ver[64] = {0};
+        const char *known = lookup_known_ext_name(ent->d_name);
+        if (known) {
+            snprintf(name, sizeof(name), "%s", known);
+        }
+
+        FILE *mf = fopen(mpath, "r");
+        if (mf) {
+            char mbuf[8192];
+            size_t mn = fread(mbuf, 1, sizeof(mbuf) - 1, mf);
+            fclose(mf);
+            mbuf[mn] = '\0';
+            (void)json_find_object_str(mbuf, "version", ver, sizeof(ver));
+            if (name[0] == '\0') {
+                char raw_name[128] = {0};
+                if (json_find_object_str(mbuf, "name", raw_name, sizeof(raw_name)) &&
+                    strncmp(raw_name, "__MSG_", 6) != 0) {
+                    snprintf(name, sizeof(name), "%s", raw_name);
+                }
+            }
+        }
+        if (name[0] == '\0') {
+            snprintf(name, sizeof(name), "%s", ent->d_name);
+        }
+        if (ver[0] == '\0') {
+            snprintf(ver, sizeof(ver), "%s", best_ver);
+        }
+
+        char name_e[520] = {0};
+        char ver_e[128] = {0};
+        size_t p1 = 0, p2 = 0;
+        json_append_escaped(name_e, sizeof(name_e), &p1, name);
+        json_append_escaped(ver_e, sizeof(ver_e), &p2, ver);
+        sb_appendf(resp, sizeof(resp), &pos,
+                   "%s{\"id\":\"%s\",\"name\":\"%s\",\"version\":\"%s\",\"managed\":%s}",
+                   first ? "" : ",",
+                   ent->d_name, name_e, ver_e,
+                   ext_is_managed(ent->d_name) ? "true" : "false");
+        first = false;
+    }
+    closedir(d);
+    sb_appendf(resp, sizeof(resp), &pos, "]");
+    send_json(fd, 200, resp);
+}
+
 static void handle_api_diagnostics(int fd, const ctl_cfg_t *cfg)
 {
     char out[4096] = {0};
@@ -1266,6 +1388,8 @@ static void handle_client(int cfd, ctl_server_t *srv)
             handle_api_bt_pair_status(cfd);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/diagnostics") == 0) {
             handle_api_diagnostics(cfd, cfg);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/extensions") == 0) {
+            handle_api_extensions_list(cfd);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/bluetooth/pair") == 0) {
             handle_api_bt_action(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/audio") == 0) {

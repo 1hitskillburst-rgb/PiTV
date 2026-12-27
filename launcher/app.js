@@ -2,6 +2,11 @@
   "use strict";
 
   const PAGE = document.body.dataset.page || "launcher";
+  if (PAGE === "launcher") {
+    /* Give the primary launcher tab a stable name so overlay Home/Settings
+     * reuse this tab instead of spawning duplicate blank/home tabs. */
+    window.name = "pitv_launcher";
+  }
 
   /* Clean legacy ?token= query parameter if ever present in URL */
   if (window.location.search.indexOf("token=") !== -1) {
@@ -517,10 +522,8 @@
       window.open("/", "pitv_launcher");
       closeOv();
     };
-    document.getElementById("ov-ext").onclick = async () => {
-      try {
-        await api("/api/open", { method: "POST", body: JSON.stringify({ url: "brave://extensions" }) });
-      } catch (_) {}
+    document.getElementById("ov-ext").onclick = () => {
+      window.open("/#extensions", "pitv_launcher");
       closeOv();
     };
     document.getElementById("ov-settings").onclick = () => {
@@ -615,10 +618,7 @@
   /* Quick action cards */
   document.getElementById("qa-pair").onclick = () => openSettingsTab("bluetooth");
   document.getElementById("qa-osk").onclick = () => api("/api/osk", { method: "POST" }).catch(() => {});
-  document.getElementById("qa-ext").onclick = () => {
-    setMode("pointer");
-    api("/api/open", { method: "POST", body: JSON.stringify({ url: "brave://extensions" }) }).catch(() => {});
-  };
+  document.getElementById("qa-ext").onclick = () => openSettingsTab("extensions");
 
   /* Sidebar items */
   document.querySelectorAll(".side-item").forEach((btn) => {
@@ -627,10 +627,7 @@
       if (s === "home") showHome();
       else if (s === "controller") openSettingsTab("bluetooth");
       else if (s === "keyboard") api("/api/osk", { method: "POST" }).catch(() => {});
-      else if (s === "extensions") {
-        setMode("pointer");
-        api("/api/open", { method: "POST", body: JSON.stringify({ url: "brave://extensions" }) }).catch(() => {});
-      }
+      else if (s === "extensions") openSettingsTab("extensions");
       else if (s === "tiles") openSettingsTab("tiles");
       else if (s === "wifi") openSettingsTab("wifi");
       else if (s === "audio") openSettingsTab("audio");
@@ -647,6 +644,7 @@
     else if (tab === "audio") loadAudio();
     else if (tab === "display") loadDisplay();
     else if (tab === "tiles") renderTilesEditor();
+    else if (tab === "extensions") loadExtensions();
     else if (tab === "diagnostics") loadDiagnostics();
   }
 
@@ -669,6 +667,7 @@
       audio: "Audio",
       display: "Display",
       tiles: "Edit Apps",
+      extensions: "Extensions",
       diagnostics: "Diagnostics",
       system: "Settings"
     };
@@ -764,6 +763,45 @@
     }
   }
   document.getElementById("btn-diag-refresh").onclick = loadDiagnostics;
+
+  /* ==================== EXTENSIONS ==================== */
+  async function loadExtensions() {
+    const list = document.getElementById("ext-list");
+    if (!list) return;
+    list.innerHTML = "<div class='hint'>Loading installed extensions...</div>";
+    try {
+      const exts = await api("/api/extensions");
+      list.innerHTML = "";
+      if (!Array.isArray(exts) || !exts.length) {
+        list.innerHTML = "<div class='hint'>No extensions found yet. Click Browse Chrome Web Store to add one.</div>";
+        return;
+      }
+      exts.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      exts.forEach((ext) => {
+        const row = document.createElement("div");
+        row.className = "list-row diag-ok";
+        const left = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = ext.name + " ";
+        const ver = document.createElement("span");
+        ver.className = "hint";
+        ver.textContent = "v" + (ext.version || "?");
+        left.append(title, ver);
+        const badge = document.createElement("span");
+        badge.className = ext.managed ? "pill pill-ok" : "pill";
+        badge.textContent = ext.managed ? "Managed" : "Installed";
+        row.append(left, badge);
+        list.appendChild(row);
+      });
+    } catch (e) {
+      list.innerHTML = "<div class='hint'>Could not read extensions: " + e.message + "</div>";
+    }
+  }
+  document.getElementById("btn-ext-refresh").onclick = loadExtensions;
+  document.getElementById("btn-ext-store").onclick = () => {
+    setMode("pointer");
+    window.open("https://chromewebstore.google.com/category/extensions", "_blank", "noopener");
+  };
 
   /* ==================== BLUETOOTH & LIVE PAIRING PROGRESS ==================== */
   function stopPairPolling() {
@@ -1153,6 +1191,8 @@
       openSettingsTab("wifi");
     } else if (window.location.hash === "#bluetooth") {
       openSettingsTab("bluetooth");
+    } else if (window.location.hash === "#extensions") {
+      openSettingsTab("extensions");
     }
   });
 })();

@@ -166,6 +166,7 @@
               <button class="tab-btn focusable" data-tab="audio">Audio</button>
               <button class="tab-btn focusable" data-tab="display">Display</button>
               <button class="tab-btn focusable" data-tab="tiles">Edit Apps</button>
+              <button class="tab-btn focusable" data-tab="extensions">Extensions</button>
               <button class="tab-btn focusable" data-tab="diagnostics">Diagnostics</button>
               <button class="tab-btn focusable" data-tab="system">System &amp; Power</button>
             </nav>
@@ -295,6 +296,19 @@
                 </div>
                 <div id="tiles-edit-msg" class="msg"></div>
                 <div id="tiles-edit-list" class="list"></div>
+              </div>
+
+              <!-- Extensions -->
+              <div id="panel-extensions" class="panel" hidden>
+                <div class="panel-bar">
+                  <h2>Installed Extensions</h2>
+                  <div class="btn-row">
+                    <button id="btn-ext-store" class="btn btn-primary focusable">Browse Chrome Web Store</button>
+                    <button id="btn-ext-refresh" class="btn focusable">Refresh</button>
+                  </div>
+                </div>
+                <p class="hint">Brave Shields ad-blocking is always ON at the browser policy level. Extensions marked <strong>Managed</strong> are pre-configured in <code>/etc/pitv/extensions.conf</code>.</p>
+                <div id="ext-list" class="list"></div>
               </div>
 
               <!-- Diagnostics -->
