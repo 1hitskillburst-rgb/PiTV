@@ -210,11 +210,12 @@
           <div id="panel-bluetooth" class="panel">
             <div class="panel-head">
               <div>
-                <h1 class="panel-title">Pair Xbox Controller</h1>
-                <p class="panel-sub">Connect an Xbox One S or Series X|S controller over Bluetooth.</p>
+                <h1 class="panel-title">Pair Controller &amp; Bluetooth</h1>
+                <p class="panel-sub">Pair Xbox controllers, headphones, speakers, or keyboards.</p>
               </div>
               <div class="btn-row">
-                <button id="btn-bt-xbox" class="btn btn-primary focusable">Scan &amp; Pair</button>
+                <button id="btn-bt-xbox" class="btn btn-primary focusable">Pair Xbox</button>
+                <button id="btn-bt-scan-any" class="btn focusable">Scan All Devices</button>
                 <button id="btn-bt-refresh" class="btn focusable">Refresh</button>
               </div>
             </div>
@@ -252,6 +253,11 @@
             </div>
 
             <div id="bt-msg" class="msg"></div>
+
+            <div id="bt-scan-section" hidden>
+              <h2 class="sub-heading">Discovered Devices</h2>
+              <div id="bt-scan-list" class="list"></div>
+            </div>
 
             <h2 class="sub-heading">Paired Devices</h2>
             <div id="bt-list" class="list"></div>
@@ -328,14 +334,17 @@
             <div class="panel-head">
               <div>
                 <h1 class="panel-title">Edit Apps</h1>
-                <p class="panel-sub">Popular services automatically get full TV brand icons.</p>
+                <p class="panel-sub">Add, edit, reorder, or reset home screen apps. Popular services get full brand icons.</p>
               </div>
+              <button id="btn-tiles-reset" class="btn btn-sm focusable">Reset Defaults</button>
             </div>
             <div class="tile-add-form">
               <input id="tile-new-name" type="text" class="input focusable" placeholder="Name (e.g. Hulu)">
               <input id="tile-new-url" type="url" class="input focusable" placeholder="https://...">
               <input id="tile-new-badge" type="text" class="input input-sm focusable" maxlength="4" placeholder="Badge">
+              <input id="tile-new-color" type="color" class="input-color focusable" value="#662d91" title="Tile accent color">
               <button id="btn-tile-add" class="btn btn-primary focusable">Add App</button>
+              <button id="btn-tile-cancel" class="btn focusable" hidden>Cancel</button>
             </div>
             <div id="tiles-edit-msg" class="msg"></div>
             <h2 class="sub-heading">Current Apps</h2>
@@ -373,22 +382,57 @@
           <div id="panel-system" class="panel" hidden>
             <div class="panel-head">
               <div>
-                <h1 class="panel-title">System</h1>
-                <p class="panel-sub">Maintenance, updates, and power controls.</p>
+                <h1 class="panel-title">System &amp; Power</h1>
+                <p class="panel-sub">Device info, TV/Pi power controls, updates, and idle dim.</p>
               </div>
             </div>
+
+            <div id="sys-info-grid" class="sys-info-grid">
+              <div class="sys-stat"><span class="sys-stat-label">IP Address</span><strong id="sys-ip">--</strong></div>
+              <div class="sys-stat"><span class="sys-stat-label">Memory</span><strong id="sys-mem">--</strong></div>
+              <div class="sys-stat"><span class="sys-stat-label">Disk</span><strong id="sys-disk">--</strong></div>
+              <div class="sys-stat"><span class="sys-stat-label">Uptime</span><strong id="sys-uptime">--</strong></div>
+              <div class="sys-stat"><span class="sys-stat-label">PiTV Version</span><strong id="sys-version">--</strong></div>
+              <div class="sys-stat"><span class="sys-stat-label">HDMI-CEC</span><strong id="sys-cec">--</strong></div>
+            </div>
+
+            <h2 class="sub-heading">TV &amp; Pi Power</h2>
             <div class="action-grid">
+              <button id="btn-sys-tv-pi-off" class="btn btn-danger focusable">Sleep TV &amp; Pi</button>
+              <button id="btn-sys-tv-off" class="btn btn-warn focusable">TV Off (CEC)</button>
+              <button id="btn-sys-tv-on" class="btn focusable">TV On (CEC)</button>
+              <button id="btn-sys-reboot" class="btn btn-warn focusable">Reboot Pi</button>
+              <button id="btn-sys-shutdown" class="btn btn-danger focusable">Power Off Pi</button>
+            </div>
+
+            <h2 class="sub-heading">Maintenance &amp; Updates</h2>
+            <div class="action-grid">
+              <button id="btn-sys-self-update" class="btn btn-primary focusable">Update PiTV</button>
+              <button id="btn-sys-update" class="btn focusable">OS &amp; Brave Updates</button>
               <button id="btn-restart-brave" class="btn focusable">Restart Session</button>
-              <button id="btn-sys-update" class="btn focusable">Install Updates</button>
+              <button id="btn-sys-terminal" class="btn focusable">Open Terminal</button>
               <button class="btn focusable" data-nav-url="brave://policy">Inspect Policies</button>
               <button class="btn focusable" data-nav-url="brave://settings/shields">Shields Settings</button>
-              <button id="btn-sys-reboot" class="btn btn-warn focusable">Reboot Pi</button>
-              <button id="btn-sys-shutdown" class="btn btn-danger focusable">Power Off</button>
             </div>
             <div id="sys-msg" class="msg"></div>
+
+            <h2 class="sub-heading">Idle Screen Dim</h2>
+            <div class="btn-row" id="idle-dim-row">
+              <button class="btn btn-sm focusable" data-idle-min="0">Off</button>
+              <button class="btn btn-sm focusable" data-idle-min="5">5 min</button>
+              <button class="btn btn-sm focusable" data-idle-min="15">15 min</button>
+              <button class="btn btn-sm focusable" data-idle-min="30">30 min</button>
+            </div>
           </div>
         </section>
       </div>
+    </div>
+  </div>
+
+  <div id="idle-dim-overlay" class="idle-dim-overlay" hidden>
+    <div class="idle-dim-content">
+      <div id="idle-dim-clock" class="idle-dim-clock">--:--</div>
+      <div class="idle-dim-hint">Press any button to wake</div>
     </div>
   </div>
 

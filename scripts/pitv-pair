@@ -1,15 +1,28 @@
 #!/bin/sh
-# Pair an Xbox Wireless Controller (One S / Series X|S) via bluetoothctl
+# Pair an Xbox Wireless Controller (One S / Series X|S) or generic Bluetooth device via bluetoothctl
 # Writes live JSON status to /var/lib/pitv/bt-pair-status.json for the Launcher UI.
 set -u
 
+MODE="xbox"
 AUTO=0
-if [ "${1:-}" = "--auto" ]; then
-    AUTO=1
-fi
+TARGET_MAC=""
+case "${1:-}" in
+    --auto)
+        AUTO=1
+        MODE="xbox"
+        ;;
+    --scan)
+        MODE="scan"
+        ;;
+    --pair-mac)
+        MODE="pair_mac"
+        TARGET_MAC="${2:-}"
+        ;;
+esac
 
 STATUS_DIR="/var/lib/pitv"
 STATUS_FILE="${STATUS_DIR}/bt-pair-status.json"
+SCAN_FILE="${STATUS_DIR}/bt-scan.json"
 SCAN_PID=""
 
 json_esc() {
@@ -76,6 +89,139 @@ if ! bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
     exit 1
 fi
 
+# Helper: keep an interactive bluetoothctl agent alive throughout pair/trust/connect
+run_bt_session() {
+    target_mac="$1"
+    {
+        sleep 1
+        printf 'agent NoInputNoOutput\n'
+        sleep 1
+        printf 'default-agent\n'
+        sleep 1
+        printf 'trust %s\n' "$target_mac"
+        sleep 1
+        printf 'pair %s\n' "$target_mac"
+        sleep 8
+        printf 'connect %s\n' "$target_mac"
+        sleep 8
+        printf 'quit\n'
+    } | bluetoothctl >/dev/null 2>&1 &
+    AGENT_PID=$!
+
+    paired=0
+    connected=0
+    wait_s=0
+    while [ "$wait_s" -lt 20 ]; do
+        info="$(bluetoothctl info "$target_mac" 2>/dev/null || true)"
+        if printf '%s\n' "$info" | grep -q "Paired: yes"; then
+            if [ "$paired" -eq 0 ]; then
+                paired=1
+                write_status "connecting" "Paired — connecting device..." "$target_mac" "Finishing Bluetooth connection..." "${i:-0}"
+            fi
+        fi
+        if printf '%s\n' "$info" | grep -q "Connected: yes"; then
+            connected=1
+            break
+        fi
+        if ! kill -0 "$AGENT_PID" 2>/dev/null; then
+            break
+        fi
+        wait_s=$((wait_s + 1))
+        sleep 1
+    done
+
+    if [ -n "$AGENT_PID" ]; then
+        kill "$AGENT_PID" >/dev/null 2>&1 || true
+        wait "$AGENT_PID" 2>/dev/null || true
+        AGENT_PID=""
+    fi
+
+    [ "$paired" -eq 1 ] && [ "$connected" -eq 1 ]
+}
+
+if [ "$MODE" = "scan" ]; then
+    write_status "scanning" "Scanning for nearby Bluetooth devices (12 s)..." "" "Put your headphones, speaker, keyboard, or controller in pairing mode." 0
+    bluetoothctl --timeout 13 scan on >/dev/null 2>&1 &
+    SCAN_PID=$!
+    s=0
+    while [ "$s" -lt 12 ]; do
+        s=$((s + 1))
+        write_status "scanning" "Scanning for Bluetooth devices (${s}/12 s)..." "" "Put your headphones, speaker, keyboard, or controller in pairing mode." "$s"
+        sleep 1
+    done
+    cleanup
+    SCAN_PID=""
+
+    PAIRED_LIST="$(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}')"
+    CONN_LIST="$(bluetoothctl devices Connected 2>/dev/null | awk '{print $2}')"
+
+    if [ -d "$STATUS_DIR" ]; then
+        tmp="${SCAN_FILE}.tmp.$$"
+        {
+            printf '['
+            first=1
+            bluetoothctl devices 2>/dev/null | while IFS= read -r line; do
+                case "$line" in
+                    Device\ *)
+                        mac="$(printf '%s' "$line" | awk '{print $2}')"
+                        name="$(printf '%s' "$line" | cut -d' ' -f3-)"
+                        case "$mac" in
+                            [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f])
+                                # Skip unnamed random BLE beacons (AA-BB-CC-DD-EE-FF)
+                                if [ -z "$name" ] || printf '%s' "$name" | grep -Eq '^[0-9A-Fa-f]{2}(-[0-9A-Fa-f]{2}){5}$'; then
+                                    continue
+                                fi
+                                is_p="false"
+                                is_c="false"
+                                printf '%s\n' "$PAIRED_LIST" | grep -qi "^${mac}$" && is_p="true"
+                                printf '%s\n' "$CONN_LIST" | grep -qi "^${mac}$" && is_c="true"
+                                if [ "$first" -eq 0 ]; then printf ','; fi
+                                printf '{"mac":"%s","name":"%s","paired":%s,"connected":%s}' \
+                                    "$mac" "$(json_esc "$name")" "$is_p" "$is_c"
+                                first=0
+                                ;;
+                        esac
+                        ;;
+                esac
+            done
+            printf ']\n'
+        } > "$tmp" 2>/dev/null || true
+        chmod 0644 "$tmp" 2>/dev/null || true
+        mv -f "$tmp" "$SCAN_FILE" 2>/dev/null || true
+    fi
+    write_status "idle" "Scan complete — pick a device below to pair." "" "" 12
+    exit 0
+fi
+
+if [ "$MODE" = "pair_mac" ]; then
+    case "$TARGET_MAC" in
+        [0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]) ;;
+        *)
+            write_status "error" "Invalid Bluetooth address" "" "" 0
+            exit 1
+            ;;
+    esac
+    i=0
+    write_status "pairing" "Pairing with ${TARGET_MAC}..." "$TARGET_MAC" "Keep device close and in pairing mode." 0
+    if ! run_bt_session "$TARGET_MAC"; then
+        info="$(bluetoothctl info "$TARGET_MAC" 2>/dev/null || true)"
+        if printf '%s\n' "$info" | grep -q "Paired: yes"; then
+            bluetoothctl trust "$TARGET_MAC" >/dev/null 2>&1 || true
+            if ! run_bt_session "$TARGET_MAC"; then
+                write_status "error" "Paired, but connect failed" "$TARGET_MAC" "Device paired — try clicking Connect in Paired Devices." 0
+                exit 1
+            fi
+        else
+            bluetoothctl remove "$TARGET_MAC" >/dev/null 2>&1 || true
+            write_status "error" "Pairing failed" "$TARGET_MAC" "Put the device back in pairing mode and try again." 0
+            exit 1
+        fi
+    fi
+    bluetoothctl trust "$TARGET_MAC" >/dev/null 2>&1 || true
+    write_status "connected" "Bluetooth device connected!" "$TARGET_MAC" "Device is paired, trusted, and connected." 0
+    exit 0
+fi
+
 echo "Powering on Bluetooth and scanning for Xbox controller..."
 echo "TIP: Hold the small PAIR button on TOP of the controller (next to LB/USB-C) until the Xbox logo flashes FAST."
 
@@ -127,61 +273,6 @@ fi
 
 echo "Found controller: ${DEV_NAME:-Xbox Controller} ($MAC)"
 write_status "pairing" "Pairing with ${DEV_NAME:-Xbox Controller}..." "$MAC" "Keep controller close to the Pi 5 (logo should be flashing FAST)." "$i"
-
-# CRITICAL: BlueZ unregisters a pairing agent the instant `bluetoothctl` exits.
-# Keep a single interactive `bluetoothctl` session open with NoInputNoOutput
-# registered throughout pair + trust + connect so BlueZ never fails with:
-#   "src/device.c:new_auth() No agent available for request type 2"
-#   "device_confirm_passkey: Operation not permitted"
-run_bt_session() {
-    target_mac="$1"
-    {
-        # Wait briefly for bluetoothctl to connect to bluetoothd before registering the agent
-        sleep 1
-        printf 'agent NoInputNoOutput\n'
-        sleep 1
-        printf 'default-agent\n'
-        sleep 1
-        printf 'trust %s\n' "$target_mac"
-        sleep 1
-        printf 'pair %s\n' "$target_mac"
-        sleep 8
-        printf 'connect %s\n' "$target_mac"
-        sleep 8
-        printf 'quit\n'
-    } | bluetoothctl >/dev/null 2>&1 &
-    AGENT_PID=$!
-
-    paired=0
-    connected=0
-    wait_s=0
-    while [ "$wait_s" -lt 20 ]; do
-        info="$(bluetoothctl info "$target_mac" 2>/dev/null || true)"
-        if printf '%s\n' "$info" | grep -q "Paired: yes"; then
-            if [ "$paired" -eq 0 ]; then
-                paired=1
-                write_status "connecting" "Paired — connecting controller..." "$target_mac" "Waiting for Xbox logo to turn solid white..." "$i"
-            fi
-        fi
-        if printf '%s\n' "$info" | grep -q "Connected: yes"; then
-            connected=1
-            break
-        fi
-        if ! kill -0 "$AGENT_PID" 2>/dev/null; then
-            break
-        fi
-        wait_s=$((wait_s + 1))
-        sleep 1
-    done
-
-    if [ -n "$AGENT_PID" ]; then
-        kill "$AGENT_PID" >/dev/null 2>&1 || true
-        wait "$AGENT_PID" 2>/dev/null || true
-        AGENT_PID=""
-    fi
-
-    [ "$paired" -eq 1 ] && [ "$connected" -eq 1 ]
-}
 
 if ! run_bt_session "$MAC"; then
     info="$(bluetoothctl info "$MAC" 2>/dev/null || true)"

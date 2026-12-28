@@ -61,5 +61,6 @@ int  ctl_parse_capacity_level(const char *level);
 bool ctl_read_battery_from_dir(const char *base_dir, int *pct_out,
                                bool *charging_out, char *status_out,
                                size_t status_cap);
+bool ctl_detect_usb_xbox_in_dir(const char *usb_dir);
 
 #endif /* PITV_CTL_SERVER_H */

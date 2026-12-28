@@ -716,6 +716,107 @@ code {
   max-width: 130px;
 }
 
+.input-color {
+  width: 46px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.36);
+  cursor: pointer;
+}
+
+.tile-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  vertical-align: middle;
+}
+
+.sys-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 0.8rem;
+}
+
+.sys-stat {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sys-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.sys-stat strong {
+  font-size: 1rem;
+  color: #ffffff;
+}
+
+.btn.is-selected {
+  background: #ffffff;
+  color: var(--accent-ink);
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.ov-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 232, 236, 0.55);
+  margin-top: 0.2rem;
+}
+
+.ov-power-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.65rem;
+}
+
+.idle-dim-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.93);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.idle-dim-content {
+  text-align: center;
+  opacity: 0.48;
+}
+
+.idle-dim-clock {
+  font-size: clamp(3rem, 7vw, 6rem);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.idle-dim-hint {
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+  color: rgba(255, 232, 236, 0.7);
+}
+
 .form-label {
   color: #ffffff;
   font-weight: 600;
@@ -801,6 +902,9 @@ code {
 }
 
 @media (max-width: 980px) {
+  .sys-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .roku-body {
     grid-template-columns: 1fr;
   }

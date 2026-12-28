@@ -147,6 +147,27 @@ static void test_helpers(void)
     (void)rmdir(ps_ctrl);
     (void)rmdir(ps_root);
 
+    /* USB Xbox controller charging fallback detector */
+    char usb_root[128], usb_dev[192], usb_file[256];
+    snprintf(usb_root, sizeof(usb_root), "/tmp/pitv-test-usb-%ld", (long)getpid());
+    snprintf(usb_dev, sizeof(usb_dev), "%s/1-1", usb_root);
+    assert(mkdir(usb_root, 0700) == 0);
+    assert(mkdir(usb_dev, 0700) == 0);
+    snprintf(usb_file, sizeof(usb_file), "%s/idVendor", usb_dev);
+    bf = fopen(usb_file, "w"); assert(bf); fputs("1234\n", bf); fclose(bf);
+    snprintf(usb_file, sizeof(usb_file), "%s/idProduct", usb_dev);
+    bf = fopen(usb_file, "w"); assert(bf); fputs("5678\n", bf); fclose(bf);
+    assert(!ctl_detect_usb_xbox_in_dir(usb_root));
+    snprintf(usb_file, sizeof(usb_file), "%s/idVendor", usb_dev);
+    bf = fopen(usb_file, "w"); assert(bf); fputs("045e\n", bf); fclose(bf);
+    snprintf(usb_file, sizeof(usb_file), "%s/idProduct", usb_dev);
+    bf = fopen(usb_file, "w"); assert(bf); fputs("0b13\n", bf); fclose(bf);
+    assert(ctl_detect_usb_xbox_in_dir(usb_root));
+    snprintf(usb_file, sizeof(usb_file), "%s/idVendor", usb_dev); (void)unlink(usb_file);
+    snprintf(usb_file, sizeof(usb_file), "%s/idProduct", usb_dev); (void)unlink(usb_file);
+    (void)rmdir(usb_dev);
+    (void)rmdir(usb_root);
+
     printf("[PASS] pitv-ctl helper & parser unit tests\n");
 }
 
@@ -323,6 +344,30 @@ static void test_http_integration(void)
              "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
     send_http_and_read(port, req, resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"ssid\":\"\"") != NULL);
+
+    /* 8. Update status, BT scan fallback, and power action allowlist */
+    snprintf(req, sizeof(req),
+             "GET /api/update/status HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "\"state\"") != NULL);
+
+    snprintf(req, sizeof(req),
+             "GET /api/bluetooth/scan HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n\r\n", port);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL && strstr(resp, "[") != NULL);
+
+    const char *bad_pwr = "{\"action\":\"rm-rf\"}";
+    snprintf(req, sizeof(req),
+             "POST /api/power HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%d\r\n"
+             "Authorization: Bearer secret_test_token_12345\r\n"
+             "Content-Length: %zu\r\n\r\n%s", port, strlen(bad_pwr), bad_pwr);
+    send_http_and_read(port, req, resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") != NULL);
 
     ctl_server_stop(&srv);
     pthread_join(th, NULL);

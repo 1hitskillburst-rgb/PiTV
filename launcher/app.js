@@ -390,21 +390,38 @@
   });
 
   /* Clock + live status */
-  function updateClock() {
-    const el = document.getElementById("clock");
-    if (!el) return;
+  function formatClockNow() {
     const d = new Date();
-    el.textContent = d.toLocaleTimeString("en-US", {
+    return d.toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
       hour12: true
     });
+  }
+
+  function formatUptime(sec) {
+    if (typeof sec !== "number" || sec < 0) return "--";
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return d + "d " + h + "h";
+    if (h > 0) return h + "h " + m + "m";
+    return m + "m";
+  }
+
+  function updateClock() {
+    const txt = formatClockNow();
+    const el = document.getElementById("clock");
+    if (el) el.textContent = txt;
+    const dimEl = document.getElementById("idle-dim-clock");
+    if (dimEl) dimEl.textContent = txt;
   }
   updateClock();
   setInterval(updateClock, 15000);
 
   let currentVol = 100;
   let lastAlertSource = "";
+  let lowBatDismissed = false;
   function showAlert(msg, actionLabel, onAction, source) {
     const banner = document.getElementById("global-alert");
     const txt = document.getElementById("global-alert-text");
@@ -458,6 +475,8 @@
           batWrap.title = "Controller Battery: " + pct + "% (" + batStatus + ")";
           if (charging) {
             batWrap.className = "st-item is-charging";
+          } else if (batStatus === "Full") {
+            batWrap.className = "st-item is-charging";
           } else if (pct <= 20) {
             batWrap.className = "st-item is-low";
           } else if (pct <= 40) {
@@ -477,7 +496,24 @@
             ctrlEl.textContent = "Connected";
             if (ctrlEl.parentElement) ctrlEl.parentElement.className = "st-item is-ok";
           }
+          if (PAGE === "launcher") {
+            if (!charging && pct <= 15) {
+              if (!lowBatDismissed) {
+                showAlert(
+                  "Xbox controller battery is low (" + pct + "%). Charge or swap batteries soon.",
+                  "Dismiss",
+                  () => { lowBatDismissed = true; showAlert("", null, null, "battery"); },
+                  "battery"
+                );
+              }
+            } else {
+              lowBatDismissed = false;
+              showAlert("", null, null, "battery");
+            }
+          }
         } else {
+          lowBatDismissed = false;
+          if (PAGE === "launcher") showAlert("", null, null, "battery");
           batVal.textContent = "--";
           batWrap.className = "st-item is-off";
           batWrap.title = "Controller Battery: Unavailable";
@@ -587,15 +623,29 @@
       window.open("/#settings", "pitv_launcher");
       closeOv();
     };
-    bindConfirmedAction(document.getElementById("ov-reboot"), "Confirm Reboot?", () => {
-      api("/api/power", { method: "POST", body: JSON.stringify({ action: "reboot" }) }).catch(() => {});
+    const ovMsg = document.getElementById("ov-msg");
+    const runOvPower = async (action, label) => {
+      try {
+        await api("/api/power", { method: "POST", body: JSON.stringify({ action }) });
+        if (ovMsg && label) ovMsg.textContent = label;
+      } catch (e) {
+        if (ovMsg) ovMsg.textContent = "Action failed: " + e.message;
+      }
+    };
+    bindConfirmedAction(document.getElementById("ov-tv-pi-off"), "Confirm Sleep TV & Pi?", () => {
+      runOvPower("tv-and-pi-off", "Sending TV standby and shutting down Pi...");
     });
-    bindConfirmedAction(document.getElementById("ov-shutdown"), "Confirm Power Off?", () => {
-      api("/api/power", { method: "POST", body: JSON.stringify({ action: "shutdown" }) }).catch(() => {});
+    document.getElementById("ov-tv-off").onclick = () => runOvPower("tv-off", "Sent TV Off (HDMI-CEC).");
+    document.getElementById("ov-tv-on").onclick = () => runOvPower("tv-on", "Sent TV On (HDMI-CEC).");
+    bindConfirmedAction(document.getElementById("ov-reboot"), "Confirm Reboot?", () => {
+      runOvPower("reboot", "Rebooting Pi...");
+    });
+    bindConfirmedAction(document.getElementById("ov-shutdown"), "Confirm Pi Off?", () => {
+      runOvPower("shutdown", "Shutting down Pi...");
     });
 
     if (window.location.hash === "#power") {
-      document.getElementById("ov-reboot").focus();
+      document.getElementById("ov-tv-pi-off").focus();
     } else {
       document.getElementById("ov-home").focus();
     }
@@ -695,6 +745,7 @@
     else if (tab === "tiles") renderTilesEditor();
     else if (tab === "extensions") loadExtensions();
     else if (tab === "diagnostics") loadDiagnostics();
+    else if (tab === "system") { loadDiagnostics(); pollUpdateStatusOnce(); }
   }
 
   function showHome() {
@@ -779,6 +830,22 @@
         showAlert("", null, null, "pitvd");
       }
 
+      const memUsedMb = (d.mem_total_mb && d.mem_avail_mb >= 0) ? Math.max(0, d.mem_total_mb - d.mem_avail_mb) : 0;
+      const memStr = d.mem_total_mb ? (memUsedMb / 1024).toFixed(1) + " / " + (d.mem_total_mb / 1024).toFixed(1) + " GB" : "--";
+      const diskStr = d.disk_total_gb ? d.disk_avail_gb.toFixed(1) + " GB free (" + d.disk_used_pct + "% used)" : "--";
+      const upStr = formatUptime(d.uptime_sec);
+      const ipStr = d.ip_addr || "Offline";
+      const verStr = d.pitv_commit || "unknown";
+      const cecStr = d.cec_available ? "Ready" : "Unavailable";
+
+      const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setText("sys-ip", ipStr);
+      setText("sys-mem", memStr);
+      setText("sys-disk", diskStr);
+      setText("sys-uptime", upStr);
+      setText("sys-version", verStr);
+      setText("sys-cec", cecStr);
+
       if (list) {
         const hasDiagBat = typeof d.controller_battery === "number" && d.controller_battery >= 0;
         const diagBatPct = hasDiagBat ? Math.round(d.controller_battery) : -1;
@@ -793,6 +860,13 @@
           { ok: btOk, title: "Bluetooth Radio", val: d.bt_blocked ? "Soft/Hard BLOCKED (rfkill)" : (d.bt_powered ? "Powered ON" : "Powered OFF") },
           { ok: d.bt_connected_count > 0, title: "Connected Bluetooth Devices", val: String(d.bt_connected_count) },
           { ok: diagBatOk, title: "Controller Battery", val: diagBatVal },
+          { ok: Boolean(d.ip_addr), title: "IP Address", val: ipStr },
+          { ok: d.mem_total_mb > 0, title: "Memory (RAM)", val: memStr },
+          { ok: d.disk_total_gb > 0 && d.disk_used_pct < 90, title: "Storage (Disk)", val: diskStr },
+          { ok: d.uptime_sec >= 0, title: "Uptime", val: upStr },
+          { ok: Boolean(d.cec_available), title: "HDMI-CEC TV Control", val: cecStr },
+          { ok: Boolean(d.terminal_available), title: "Recovery Terminal (foot)", val: d.terminal_available ? "Installed (Win+T / Ctrl+Alt+T)" : "Not installed" },
+          { ok: Boolean(d.pitv_commit), title: "PiTV Version", val: verStr },
           { ok: Boolean(d.wayland_display), title: "Wayland Display (labwc)", val: d.wayland_display || "Not detected" }
         ];
         list.innerHTML = "";
@@ -893,11 +967,67 @@
     return st.state === "connected" || st.state === "error";
   }
 
+  async function loadBtScanResults() {
+    const sec = document.getElementById("bt-scan-section");
+    const list = document.getElementById("bt-scan-list");
+    const msg = document.getElementById("bt-msg");
+    if (!sec || !list) return;
+    try {
+      const devs = await api("/api/bluetooth/scan");
+      if (!Array.isArray(devs) || !devs.length) {
+        sec.hidden = false;
+        list.innerHTML = "<div class='hint'>No named Bluetooth devices found. Put your device in pairing mode and try again.</div>";
+        return;
+      }
+      sec.hidden = false;
+      list.innerHTML = "";
+      devs.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "list-row";
+        const label = document.createElement("div");
+        label.textContent = (d.connected ? "● " : "") + d.name + " [" + d.mac + "]" + (d.paired ? " • Paired" : "");
+        const btn = document.createElement("button");
+        btn.className = "btn btn-sm focusable" + (d.paired ? "" : " btn-primary");
+        btn.textContent = d.connected ? "Connected" : (d.paired ? "Connect" : "Pair");
+        btn.disabled = Boolean(d.connected);
+        btn.onclick = async () => {
+          try {
+            await api("/api/bluetooth/pair", {
+              method: "POST",
+              body: JSON.stringify({ action: d.paired ? "connect" : "pair_mac", mac: d.mac })
+            });
+            if (!d.paired) {
+              renderPairStatus({ state: "pairing", step: "Pairing with " + d.name + "...", detail: "MAC: " + d.mac, elapsed: 0 });
+              stopPairPolling();
+              pairPollTimer = setInterval(pollPairStatusOnce, 1000);
+            } else {
+              loadBluetooth();
+              loadDiagnostics();
+            }
+          } catch (e) {
+            msg.textContent = "Bluetooth error: " + e.message;
+          }
+        };
+        row.append(label, btn);
+        list.appendChild(row);
+      });
+    } catch (_) {}
+  }
+
+  let btScanningAll = false;
   async function pollPairStatusOnce() {
     try {
       const st = await api("/api/bluetooth/pair-status");
       const done = renderPairStatus(st);
+      if (btScanningAll && st && st.state === "idle") {
+        btScanningAll = false;
+        stopPairPolling();
+        loadBtScanResults();
+        loadBluetooth();
+        return true;
+      }
       if (done) {
+        btScanningAll = false;
         stopPairPolling();
         loadBluetooth();
         loadDiagnostics();
@@ -972,6 +1102,7 @@
   document.getElementById("btn-bt-xbox").onclick = async () => {
     const msg = document.getElementById("bt-msg");
     msg.textContent = "";
+    btScanningAll = false;
     try {
       await api("/api/bluetooth/pair", {
         method: "POST",
@@ -987,6 +1118,28 @@
       pairPollTimer = setInterval(pollPairStatusOnce, 1000);
     } catch (e) {
       msg.textContent = "Pairing failed: " + e.message;
+    }
+  };
+  document.getElementById("btn-bt-scan-any").onclick = async () => {
+    const msg = document.getElementById("bt-msg");
+    msg.textContent = "";
+    btScanningAll = true;
+    try {
+      await api("/api/bluetooth/pair", {
+        method: "POST",
+        body: JSON.stringify({ action: "scan_any" })
+      });
+      renderPairStatus({
+        state: "scanning",
+        step: "Scanning for nearby Bluetooth devices...",
+        detail: "Put your headphones, speaker, keyboard, or controller in pairing mode.",
+        elapsed: 0
+      });
+      stopPairPolling();
+      pairPollTimer = setInterval(pollPairStatusOnce, 1000);
+    } catch (e) {
+      btScanningAll = false;
+      msg.textContent = "Scan failed: " + e.message;
     }
   };
 
@@ -1310,6 +1463,18 @@
   document.getElementById("btn-display-refresh").onclick = loadDisplay;
 
   /* ==================== TILES EDITOR ==================== */
+  let editingTileIdx = -1;
+
+  function resetTileForm() {
+    editingTileIdx = -1;
+    document.getElementById("tile-new-name").value = "";
+    document.getElementById("tile-new-url").value = "";
+    document.getElementById("tile-new-badge").value = "";
+    document.getElementById("tile-new-color").value = "#662d91";
+    document.getElementById("btn-tile-add").textContent = "Add App";
+    document.getElementById("btn-tile-cancel").hidden = true;
+  }
+
   async function saveTiles(candidateTiles) {
     const msg = document.getElementById("tiles-edit-msg");
     try {
@@ -1319,7 +1484,7 @@
         return false;
       }
       tiles = candidateTiles;
-      msg.textContent = "Saved tiles.json";
+      msg.textContent = "Saved app list";
       renderTiles();
       renderTilesEditor();
       return true;
@@ -1337,25 +1502,85 @@
       const row = document.createElement("div");
       row.className = "list-row";
       const info = document.createElement("div");
-      info.textContent = t.name + " — " + t.url;
+      const sw = document.createElement("span");
+      sw.className = "tile-swatch";
+      sw.style.background = t.color || "#662d91";
+      const nm = document.createElement("strong");
+      nm.textContent = t.name + " ";
+      const ur = document.createElement("span");
+      ur.className = "hint";
+      ur.textContent = t.url;
+      info.append(sw, nm, ur);
+
+      const btns = document.createElement("div");
+      btns.className = "btn-row";
+
+      const up = document.createElement("button");
+      up.className = "btn btn-sm focusable";
+      up.textContent = "↑";
+      up.title = "Move Up";
+      up.disabled = idx === 0;
+      up.onclick = () => {
+        if (idx === 0) return;
+        const next = tiles.slice();
+        const tmp = next[idx - 1];
+        next[idx - 1] = next[idx];
+        next[idx] = tmp;
+        resetTileForm();
+        saveTiles(next);
+      };
+
+      const dn = document.createElement("button");
+      dn.className = "btn btn-sm focusable";
+      dn.textContent = "↓";
+      dn.title = "Move Down";
+      dn.disabled = idx === tiles.length - 1;
+      dn.onclick = () => {
+        if (idx >= tiles.length - 1) return;
+        const next = tiles.slice();
+        const tmp = next[idx + 1];
+        next[idx + 1] = next[idx];
+        next[idx] = tmp;
+        resetTileForm();
+        saveTiles(next);
+      };
+
+      const ed = document.createElement("button");
+      ed.className = "btn btn-sm focusable";
+      ed.textContent = "Edit";
+      ed.onclick = () => {
+        editingTileIdx = idx;
+        document.getElementById("tile-new-name").value = t.name || "";
+        document.getElementById("tile-new-url").value = t.url || "";
+        document.getElementById("tile-new-badge").value = t.badge || "";
+        document.getElementById("tile-new-color").value = (t.color && /^#[0-9a-fA-F]{6}$/.test(t.color)) ? t.color : "#662d91";
+        document.getElementById("btn-tile-add").textContent = "Save Changes";
+        document.getElementById("btn-tile-cancel").hidden = false;
+        document.getElementById("tile-new-name").focus();
+      };
+
       const del = document.createElement("button");
       del.className = "btn btn-sm btn-danger focusable";
       del.textContent = "Remove";
       del.onclick = () => {
         const next = tiles.slice();
         next.splice(idx, 1);
+        resetTileForm();
         saveTiles(next);
       };
-      row.append(info, del);
+      btns.append(up, dn, ed, del);
+      row.append(info, btns);
       list.appendChild(row);
     });
   }
 
+  document.getElementById("btn-tile-cancel").onclick = resetTileForm;
   document.getElementById("btn-tile-add").onclick = async () => {
     const msg = document.getElementById("tiles-edit-msg");
     const name = document.getElementById("tile-new-name").value.trim();
     const url = document.getElementById("tile-new-url").value.trim();
     const badge = document.getElementById("tile-new-badge").value.trim() || name.slice(0, 2).toUpperCase();
+    const color = document.getElementById("tile-new-color").value || "#662d91";
     if (!name || !url) {
       msg.textContent = "Name and URL are required.";
       return;
@@ -1364,15 +1589,52 @@
       msg.textContent = "URL must start with http:// or https://";
       return;
     }
-    const next = tiles.concat([{ name, url, badge, color: "#662d91" }]);
+    const entry = { name, url, badge, color };
+    const next = tiles.slice();
+    if (editingTileIdx >= 0 && editingTileIdx < next.length) {
+      next[editingTileIdx] = entry;
+    } else {
+      next.push(entry);
+    }
     if (await saveTiles(next)) {
-      document.getElementById("tile-new-name").value = "";
-      document.getElementById("tile-new-url").value = "";
-      document.getElementById("tile-new-badge").value = "";
+      resetTileForm();
     }
   };
+  bindConfirmedAction(document.getElementById("btn-tiles-reset"), "Confirm Reset?", async () => {
+    const msg = document.getElementById("tiles-edit-msg");
+    try {
+      await api("/api/tiles/reset", { method: "POST" });
+      resetTileForm();
+      msg.textContent = "Reset apps to defaults.";
+      loadTiles();
+    } catch (e) {
+      msg.textContent = "Reset failed: " + e.message;
+    }
+  });
 
   /* ==================== SYSTEM ACTIONS ==================== */
+  let updatePollTimer = null;
+  function stopUpdatePolling() {
+    if (updatePollTimer) {
+      clearInterval(updatePollTimer);
+      updatePollTimer = null;
+    }
+  }
+
+  async function pollUpdateStatusOnce() {
+    const msg = document.getElementById("sys-msg");
+    if (!msg) return;
+    try {
+      const st = await api("/api/update/status");
+      if (!st || st.state === "idle") return;
+      msg.textContent = st.message || st.state;
+      if (st.state === "ok" || st.state === "error") {
+        stopUpdatePolling();
+        if (st.state === "ok") loadDiagnostics();
+      }
+    } catch (_) {}
+  }
+
   document.querySelectorAll("[data-nav-url]").forEach((btn) => {
     btn.onclick = async () => {
       const msg = document.getElementById("sys-msg");
@@ -1389,21 +1651,113 @@
   });
   document.getElementById("btn-restart-brave").onclick = () =>
     api("/api/power", { method: "POST", body: JSON.stringify({ action: "restart-brave" }) }).catch(() => {});
+  document.getElementById("btn-sys-terminal").onclick = async () => {
+    const msg = document.getElementById("sys-msg");
+    try {
+      await api("/api/terminal", { method: "POST" });
+      msg.textContent = "Opened recovery terminal (foot).";
+    } catch (e) {
+      msg.textContent = "Could not open terminal: " + e.message;
+    }
+  };
+  document.getElementById("btn-sys-self-update").onclick = async () => {
+    const msg = document.getElementById("sys-msg");
+    msg.textContent = "Starting PiTV update from GitHub...";
+    try {
+      await api("/api/power", { method: "POST", body: JSON.stringify({ action: "self-update" }) });
+      stopUpdatePolling();
+      updatePollTimer = setInterval(pollUpdateStatusOnce, 1500);
+    } catch (e) {
+      msg.textContent = "PiTV update failed: " + e.message;
+    }
+  };
   document.getElementById("btn-sys-update").onclick = async () => {
     const msg = document.getElementById("sys-msg");
     msg.textContent = "Running system & Brave apt upgrade in background...";
     try {
       await api("/api/power", { method: "POST", body: JSON.stringify({ action: "update" }) });
+      stopUpdatePolling();
+      updatePollTimer = setInterval(pollUpdateStatusOnce, 1500);
     } catch (e) {
       msg.textContent = "Update failed: " + e.message;
     }
   };
+  document.getElementById("btn-sys-tv-off").onclick = async () => {
+    const msg = document.getElementById("sys-msg");
+    try {
+      await api("/api/power", { method: "POST", body: JSON.stringify({ action: "tv-off" }) });
+      msg.textContent = "Sent TV Off (HDMI-CEC).";
+    } catch (e) {
+      msg.textContent = "TV Off failed: " + e.message;
+    }
+  };
+  document.getElementById("btn-sys-tv-on").onclick = async () => {
+    const msg = document.getElementById("sys-msg");
+    try {
+      await api("/api/power", { method: "POST", body: JSON.stringify({ action: "tv-on" }) });
+      msg.textContent = "Sent TV On (HDMI-CEC).";
+    } catch (e) {
+      msg.textContent = "TV On failed: " + e.message;
+    }
+  };
+  bindConfirmedAction(document.getElementById("btn-sys-tv-pi-off"), "Confirm Sleep TV & Pi?", () => {
+    const msg = document.getElementById("sys-msg");
+    if (msg) msg.textContent = "Turning off TV and shutting down Pi...";
+    api("/api/power", { method: "POST", body: JSON.stringify({ action: "tv-and-pi-off" }) }).catch(() => {});
+  });
   bindConfirmedAction(document.getElementById("btn-sys-reboot"), "Confirm Reboot?", () => {
     api("/api/power", { method: "POST", body: JSON.stringify({ action: "reboot" }) }).catch(() => {});
   });
   bindConfirmedAction(document.getElementById("btn-sys-shutdown"), "Confirm Power Off?", () => {
     api("/api/power", { method: "POST", body: JSON.stringify({ action: "shutdown" }) }).catch(() => {});
   });
+
+  /* ==================== IDLE SCREEN DIM ==================== */
+  let idleDimMin = Number(localStorage.getItem("pitv_idle_dim_min") || "0");
+  if (![0, 5, 15, 30].includes(idleDimMin)) idleDimMin = 0;
+  let idleTimer = null;
+  const idleOverlay = document.getElementById("idle-dim-overlay");
+
+  function renderIdleDimButtons() {
+    document.querySelectorAll("[data-idle-min]").forEach((btn) => {
+      btn.classList.toggle("is-selected", Number(btn.dataset.idleMin) === idleDimMin);
+    });
+  }
+
+  function wakeIdleDim() {
+    if (idleOverlay && !idleOverlay.hidden) {
+      idleOverlay.hidden = true;
+    }
+    if (idleTimer) clearTimeout(idleTimer);
+    if (idleDimMin > 0) {
+      idleTimer = setTimeout(() => {
+        if (!document.hidden && idleOverlay) {
+          updateClock();
+          idleOverlay.hidden = false;
+        }
+      }, idleDimMin * 60 * 1000);
+    }
+  }
+
+  document.querySelectorAll("[data-idle-min]").forEach((btn) => {
+    btn.onclick = () => {
+      idleDimMin = Number(btn.dataset.idleMin) || 0;
+      localStorage.setItem("pitv_idle_dim_min", String(idleDimMin));
+      renderIdleDimButtons();
+      wakeIdleDim();
+    };
+  });
+  ["keydown", "mousedown", "mousemove", "touchstart"].forEach((evt) => {
+    document.addEventListener(evt, (ev) => {
+      if (idleOverlay && !idleOverlay.hidden && evt === "keydown") {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      wakeIdleDim();
+    }, true);
+  });
+  renderIdleDimButtons();
+  wakeIdleDim();
 
   /* Boot init */
   setMode("ui");

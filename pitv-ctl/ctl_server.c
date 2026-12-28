@@ -18,6 +18,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/un.h>
@@ -540,6 +541,44 @@ bool ctl_parse_bt_info_battery(const char *info_out, int *pct_out)
     return false;
 }
 
+bool ctl_detect_usb_xbox_in_dir(const char *usb_dir)
+{
+    if (!usb_dir) return false;
+    DIR *d = opendir(usb_dir);
+    if (!d) return false;
+
+    bool found = false;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char vid[16] = {0};
+        char pid[16] = {0};
+        if (!ps_read_attr(usb_dir, ent->d_name, "idVendor", vid, sizeof(vid)) ||
+            strcasecmp(vid, "045e") != 0) {
+            continue;
+        }
+        if (!ps_read_attr(usb_dir, ent->d_name, "idProduct", pid, sizeof(pid))) {
+            continue;
+        }
+        if (strcasecmp(pid, "0b12") == 0 ||
+            strcasecmp(pid, "0b13") == 0 ||
+            strcasecmp(pid, "02ea") == 0 ||
+            strcasecmp(pid, "02e0") == 0 ||
+            strcasecmp(pid, "02fd") == 0 ||
+            strcasecmp(pid, "02dd") == 0 ||
+            strcasecmp(pid, "02d1") == 0 ||
+            strcasecmp(pid, "0b0a") == 0 ||
+            strcasecmp(pid, "0b0c") == 0 ||
+            strcasecmp(pid, "0b20") == 0 ||
+            strcasecmp(pid, "0b22") == 0) {
+            found = true;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 static bool read_controller_battery(int *pct_out, bool *charging_out,
                                     char *status_out, size_t status_cap)
 {
@@ -547,6 +586,8 @@ static bool read_controller_battery(int *pct_out, bool *charging_out,
                                   charging_out, status_out, status_cap)) {
         return true;
     }
+
+    bool usb_xbox = ctl_detect_usb_xbox_in_dir("/sys/bus/usb/devices");
 
     /* Fallback: BlueZ GATT Battery Service (org.bluez.Battery1) for Xbox BLE */
     char conn_out[4096] = {0};
@@ -569,8 +610,11 @@ static bool read_controller_battery(int *pct_out, bool *charging_out,
                     int pct = -1;
                     if (ctl_parse_bt_info_battery(info_out, &pct)) {
                         if (pct_out) *pct_out = pct;
-                        if (charging_out) *charging_out = false;
-                        if (status_out && status_cap > 0) copy_str(status_out, status_cap, "Discharging");
+                        if (charging_out) *charging_out = usb_xbox;
+                        if (status_out && status_cap > 0) {
+                            copy_str(status_out, status_cap,
+                                     usb_xbox ? "Charging (USB)" : "Discharging");
+                        }
                         return true;
                     }
                 }
@@ -1218,6 +1262,67 @@ static void handle_api_diagnostics(int fd, const ctl_cfg_t *cfg)
         }
     }
 
+    long mem_total_mb = 0;
+    long mem_avail_mb = 0;
+    FILE *mf = fopen("/proc/meminfo", "r");
+    if (mf) {
+        char mline[128];
+        while (fgets(mline, sizeof(mline), mf)) {
+            long kb = 0;
+            if (sscanf(mline, "MemTotal: %ld kB", &kb) == 1) mem_total_mb = kb / 1024;
+            else if (sscanf(mline, "MemAvailable: %ld kB", &kb) == 1) mem_avail_mb = kb / 1024;
+        }
+        fclose(mf);
+    }
+
+    double disk_total_gb = 0.0;
+    double disk_avail_gb = 0.0;
+    int disk_used_pct = 0;
+    struct statvfs vfs;
+    if (statvfs("/", &vfs) == 0 && vfs.f_blocks > 0) {
+        double total_b = (double)vfs.f_blocks * (double)vfs.f_frsize;
+        double avail_b = (double)vfs.f_bavail * (double)vfs.f_frsize;
+        disk_total_gb = total_b / (1024.0 * 1024.0 * 1024.0);
+        disk_avail_gb = avail_b / (1024.0 * 1024.0 * 1024.0);
+        disk_used_pct = (int)(((total_b - avail_b) / total_b) * 100.0 + 0.5);
+    }
+
+    long uptime_sec = 0;
+    FILE *uf = fopen("/proc/uptime", "r");
+    if (uf) {
+        double up = 0.0;
+        if (fscanf(uf, "%lf", &up) == 1 && up >= 0.0) {
+            uptime_sec = (long)up;
+        }
+        fclose(uf);
+    }
+
+    char ip_addr[64] = "";
+    const char *ip_argv[] = { "hostname", "-I", NULL };
+    if (run_cmd_capture_timeout(ip_argv, out, sizeof(out), 2000, false) == 0) {
+        sscanf(out, "%63s", ip_addr);
+    }
+
+    char pitv_commit[32] = "";
+    const char *home_env = getenv("HOME");
+    char repo_dir[256] = "";
+    if (home_env && home_env[0] != '\0') {
+        int rn = snprintf(repo_dir, sizeof(repo_dir), "%s/PiTV", home_env);
+        if (rn > 0 && (size_t)rn < sizeof(repo_dir) && access(repo_dir, F_OK) == 0) {
+            const char *git_argv[] = { "git", "-C", repo_dir, "rev-parse", "--short", "HEAD", NULL };
+            if (run_cmd_capture_timeout(git_argv, out, sizeof(out), 2000, false) == 0) {
+                trim_crlf_ws(out);
+                copy_str(pitv_commit, sizeof(pitv_commit), out);
+            }
+        }
+    }
+
+    bool cec_available = (access("/dev/cec0", F_OK) == 0) &&
+                         (access("/usr/bin/cec-client", X_OK) == 0 ||
+                          access("/usr/local/bin/cec-client", X_OK) == 0);
+    bool terminal_available = (access("/usr/bin/foot", X_OK) == 0 ||
+                               access("/usr/local/bin/foot", X_OK) == 0);
+
     int ctrl_bat = -1;
     bool ctrl_chg = false;
     char ctrl_bat_status[64] = {0};
@@ -1233,24 +1338,59 @@ static void handle_api_diagnostics(int fd, const ctl_cfg_t *cfg)
     size_t bp = 0;
     json_append_escaped(bat_st_esc, sizeof(bat_st_esc), &bp, ctrl_bat_status);
 
+    char ip_e[128] = {0};
+    size_t ipp = 0;
+    json_append_escaped(ip_e, sizeof(ip_e), &ipp, ip_addr);
+
+    char ver_e[64] = {0};
+    size_t vp = 0;
+    json_append_escaped(ver_e, sizeof(ver_e), &vp, pitv_commit);
+
     char wl_e[320] = {0};
     size_t wp = 0;
     json_append_escaped(wl_e, sizeof(wl_e), &wp, wl);
 
-    char resp[1280];
+    char resp[2048];
     snprintf(resp, sizeof(resp),
              "{\"pitvd_state\":\"%s\",\"pitvd_sock_ok\":%s,"
              "\"uinput_exists\":%s,\"uinput_mode\":\"%04o\","
              "\"bt_powered\":%s,\"bt_blocked\":%s,"
              "\"bt_connected_count\":%d,\"wayland_display\":\"%s\","
              "\"controller_battery\":%s,\"controller_battery_charging\":%s,"
-             "\"controller_battery_status\":\"%s\"}",
+             "\"controller_battery_status\":\"%s\","
+             "\"mem_total_mb\":%ld,\"mem_avail_mb\":%ld,"
+             "\"disk_total_gb\":%.1f,\"disk_avail_gb\":%.1f,\"disk_used_pct\":%d,"
+             "\"uptime_sec\":%ld,\"ip_addr\":\"%s\",\"pitv_commit\":\"%s\","
+             "\"cec_available\":%s,\"terminal_available\":%s}",
              pitvd_state, sock_ok ? "true" : "false",
              uinput_exists ? "true" : "false", uinput_mode,
              bt_powered ? "true" : "false", bt_blocked ? "true" : "false",
              bt_connected_count, wl_e,
-             bat_val, ctrl_chg ? "true" : "false", bat_st_esc);
+             bat_val, ctrl_chg ? "true" : "false", bat_st_esc,
+             mem_total_mb, mem_avail_mb,
+             disk_total_gb, disk_avail_gb, disk_used_pct,
+             uptime_sec, ip_e, ver_e,
+             cec_available ? "true" : "false",
+             terminal_available ? "true" : "false");
     send_json(fd, 200, resp);
+}
+
+static void handle_api_bt_scan_list(int fd)
+{
+    FILE *fp = fopen("/var/lib/pitv/bt-scan.json", "r");
+    if (!fp) {
+        send_json(fd, 200, "[]");
+        return;
+    }
+    char buf[CMD_OUT_SZ];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    if (n == 0 || buf[0] != '[') {
+        send_json(fd, 200, "[]");
+        return;
+    }
+    send_response(fd, 200, "OK", "application/json; charset=utf-8", buf, n);
 }
 
 static void handle_api_bt_action(int fd, const char *body)
@@ -1271,8 +1411,22 @@ static void handle_api_bt_action(int fd, const char *body)
         return;
     }
 
+    if (strcmp(action, "scan_any") == 0) {
+        const char *argv[] = { "sudo", "/usr/local/bin/pitv-pair", "--scan", NULL };
+        run_cmd_detached(argv, false);
+        send_json(fd, 200, "{\"ok\":true,\"message\":\"Scanning for nearby Bluetooth devices...\"}");
+        return;
+    }
+
     if (!json_find_object_str(body, "mac", mac, sizeof(mac)) || !is_valid_mac(mac)) {
         send_json(fd, 400, "{\"ok\":false,\"error\":\"invalid mac\"}");
+        return;
+    }
+
+    if (strcmp(action, "pair_mac") == 0) {
+        const char *argv[] = { "sudo", "/usr/local/bin/pitv-pair", "--pair-mac", mac, NULL };
+        run_cmd_detached(argv, false);
+        send_json(fd, 200, "{\"ok\":true,\"message\":\"Pairing device...\"}");
         return;
     }
 
@@ -1652,6 +1806,55 @@ static void handle_api_overlay_toggle(int fd, ctl_server_t *srv, const char *bod
     send_json(fd, 200, resp);
 }
 
+static void handle_api_tiles_reset(int fd, const ctl_cfg_t *cfg)
+{
+    FILE *dfp = fopen("/opt/pitv/default-tiles.json", "r");
+    if (!dfp) {
+        send_json(fd, 404, "{\"ok\":false,\"error\":\"default tiles not found\"}");
+        return;
+    }
+    char *raw = malloc(REQ_BUF_SZ);
+    if (!raw) {
+        fclose(dfp);
+        send_json(fd, 500, "{\"ok\":false,\"error\":\"oom\"}");
+        return;
+    }
+    size_t n = fread(raw, 1, REQ_BUF_SZ - 1, dfp);
+    fclose(dfp);
+    raw[n] = '\0';
+    handle_api_tiles_save(fd, cfg, raw);
+    free(raw);
+}
+
+static void handle_api_update_status(int fd)
+{
+    FILE *fp = fopen("/var/lib/pitv/update-status.json", "r");
+    if (!fp) {
+        send_json(fd, 200, "{\"state\":\"idle\",\"message\":\"\"}");
+        return;
+    }
+    char buf[1024];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    if (n == 0 || buf[0] != '{') {
+        send_json(fd, 200, "{\"state\":\"idle\",\"message\":\"\"}");
+        return;
+    }
+    send_response(fd, 200, "OK", "application/json; charset=utf-8", buf, n);
+}
+
+static void handle_api_terminal(int fd)
+{
+    if (access("/usr/bin/foot", X_OK) != 0 && access("/usr/local/bin/foot", X_OK) != 0) {
+        send_json(fd, 404, "{\"ok\":false,\"error\":\"foot terminal not installed\"}");
+        return;
+    }
+    const char *argv[] = { "foot", NULL };
+    run_cmd_detached(argv, true);
+    send_json(fd, 200, "{\"ok\":true}");
+}
+
 static void handle_api_power(int fd, const char *body)
 {
     char action[32] = {0};
@@ -1662,8 +1865,12 @@ static void handle_api_power(int fd, const char *body)
 
     if (strcmp(action, "reboot") == 0 ||
         strcmp(action, "shutdown") == 0 ||
+        strcmp(action, "tv-off") == 0 ||
+        strcmp(action, "tv-on") == 0 ||
+        strcmp(action, "tv-and-pi-off") == 0 ||
         strcmp(action, "restart-brave") == 0 ||
-        strcmp(action, "update") == 0) {
+        strcmp(action, "update") == 0 ||
+        strcmp(action, "self-update") == 0) {
         const char *argv[] = { "sudo", "/usr/local/bin/pitv-power", action, NULL };
         send_json(fd, 200, "{\"ok\":true}");
         run_cmd_detached(argv, false);
@@ -1919,6 +2126,8 @@ static void handle_client(int cfd, ctl_server_t *srv)
             handle_api_wifi_forget(cfd, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth") == 0) {
             handle_api_bt_list(cfd);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth/scan") == 0) {
+            handle_api_bt_scan_list(cfd);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/bluetooth/pair-status") == 0) {
             handle_api_bt_pair_status(cfd);
         } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/diagnostics") == 0) {
@@ -1937,6 +2146,12 @@ static void handle_client(int cfd, ctl_server_t *srv)
             handle_api_display_set(cfd, body);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/tiles") == 0) {
             handle_api_tiles_save(cfd, cfg, body);
+        } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/tiles/reset") == 0) {
+            handle_api_tiles_reset(cfd, cfg);
+        } else if (strcmp(method, "GET") == 0 && strcmp(raw_path, "/api/update/status") == 0) {
+            handle_api_update_status(cfd);
+        } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/terminal") == 0) {
+            handle_api_terminal(cfd);
         } else if (strcmp(method, "POST") == 0 && strcmp(raw_path, "/api/power") == 0) {
             handle_api_power(cfd, body);
         } else {

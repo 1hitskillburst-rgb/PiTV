@@ -94,6 +94,7 @@ curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources \
 echo "==> [3/8] Installing Wayland, Brave, PipeWire, BlueZ, and build packages..."
 apt-get update -qq
 PKGS="labwc wvkbd wlr-randr brave-browser network-manager bluez rfkill \
+cec-utils foot \
 dmz-cursor-theme xcursor-themes fonts-dejavu-core \
 pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
 systemd-zram-generator gcc make libc6-dev linux-libc-dev util-linux"
@@ -159,6 +160,7 @@ make -C "$REPO_DIR/pitv-ctl" clean test install
 echo "==> [5/8] Installing launcher, scripts, and configuration files..."
 install -d -m 0755 /opt/pitv/launcher /etc/pitv /etc/pitv/labwc /var/lib/pitv/brave-profile/Default
 install -m 0644 "$REPO_DIR"/launcher/* /opt/pitv/launcher/
+install -m 0644 "$REPO_DIR/config/tiles.json" /opt/pitv/default-tiles.json
 
 for s in pitv-session pitv-brave-loop pitv-overlay pitv-osk-toggle pitv-pair pitv-power pitv-gen-policy pitv-doctor; do
     install -m 0755 "$REPO_DIR/scripts/$s" "/usr/local/bin/$s"
